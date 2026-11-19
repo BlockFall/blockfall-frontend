@@ -2,9 +2,28 @@ export const BLOCKFALL_GAME_ADDRESS = '0x8388DdfD12da76adA04BcF38De85F861fA3FeE5
 export const USDT_ADDRESS = '0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e';
 export const USDC_ADDRESS = '0xcebA9300f2b948710d2653dD7B07f33A8B32118C';
 export const USDm_ADDRESS = '0x765DE816845861e75A25fCA122bb6898B8B1282a';
+export const GD_ADDRESS = '0x62B8B11039FcfE5aB0C56E502b1C372A3d2a9c7A'; // GoodDollar (G$)
+
+export const GD_TOKEN_ID = 4;
 
 export const PAYMENT_TOKENS = {
   1: { address: USDT_ADDRESS, symbol: 'USDT', decimals: 6 },
   2: { address: USDC_ADDRESS, symbol: 'USDC', decimals: 6 },
   3: { address: USDm_ADDRESS, symbol: 'USDm', decimals: 18 },
+  4: { address: GD_ADDRESS, symbol: 'G$', decimals: 18 },
 };
+
+export const GD_TOKEN = PAYMENT_TOKENS[GD_TOKEN_ID];
+
+// Stablecoins that can be converted into G$ (priority order for defaults).
+export const STABLE_TOKEN_IDS = [1, 2, 3];
+
+// Fallbacks only — the live values come from GET /convert/config on the backend.
+export const DEFAULT_CONVERT_CONFIG = {
+  gd_per_usd: '8500',
+  min_usd: '0.10',
+  max_usd: '20',
+};
+
+// MiniPay pays network fees in stablecoin, so keep a little stablecoin aside.
+export const FEE_BUFFER_USD = 0.01;

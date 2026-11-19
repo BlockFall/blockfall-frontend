@@ -1,11 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import { formatUnits } from 'viem';
-import { usePublicClient } from 'wagmi';
 import { COLORS } from '../game/constants';
 import BackButton from '../components/BackButton';
 import { getAuthedApi } from '../api';
 import { PAYMENT_TOKENS } from '../constants';
-import erc20Abi from '../abis/erc20.abi.js';
 import { useClaim } from '../hooks/useClaim';
 import { TxOverlay, Toast } from '../components/TxOverlay';
 import SignUpModal from '../components/SignUpModal';
@@ -31,6 +29,8 @@ function getItemTypeInfo(itemType) {
 }
 
 const PAYOUT_TYPE_LABELS = {
+  daily_reward: { name: 'Daily Reward', icon: '🏆' },
+  conversion: { name: 'G$ Conversion', icon: '🔄' },
   checkin: { name: 'Daily Check-in', icon: '📅' },
   game: { name: 'Game Reward', icon: '🎮' },
   mystery_box: { name: 'Mystery Box Reward', icon: '💵' },
@@ -49,7 +49,6 @@ export default function ProfileScreen({ audio, onToggleMute, onGoHome, address, 
   const [activationResult, setActivationResult] = useState(null);
   const [activationError, setActivationError] = useState(null);
   const [showActiveWarning, setShowActiveWarning] = useState(false);
-  const publicClient = usePublicClient();
   const { claim, txStatus, claimingId, resetTxStatus } = useClaim();
 
   const fetchProfile = useCallback(async () => {
@@ -291,7 +290,6 @@ export default function ProfileScreen({ audio, onToggleMute, onGoHome, address, 
                   <PendingClaimCard
                     key={c.payout_id}
                     claim={c}
-                    publicClient={publicClient}
                     onClaim={handleClaim}
                     isClaiming={claimingId === c.payout_id}
                     disabled={claimingId != null && claimingId !== c.payout_id}
@@ -389,29 +387,15 @@ export default function ProfileScreen({ audio, onToggleMute, onGoHome, address, 
   );
 }
 
-function PendingClaimCard({ claim, publicClient, onClaim, isClaiming, disabled }) {
-  const [decimals, setDecimals] = useState(null);
+function PendingClaimCard({ claim, onClaim, isClaiming, disabled }) {
   const tokenInfo = PAYMENT_TOKENS[claim.payment_token];
   const payoutInfo = PAYOUT_TYPE_LABELS[claim.payout_type] || { name: 'Reward', icon: '💵' };
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!publicClient || !tokenInfo) return;
-    publicClient
-      .readContract({
-        address: tokenInfo.address,
-        abi: erc20Abi,
-        functionName: 'decimals',
-      })
-      .then((d) => {
-        if (!cancelled) setDecimals(Number(d));
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [publicClient, tokenInfo]);
+  const decimals = tokenInfo?.decimals ?? null;
 
   const formattedAmount =
-    decimals != null ? formatUnits(BigInt(claim.amount), decimals) : null;
+    decimals != null
+      ? Number(formatUnits(BigInt(claim.amount), decimals)).toLocaleString('en-US', { maximumFractionDigits: 4 })
+      : null;
 
   return (
     <div

@@ -1,9 +1,11 @@
 import { hc } from 'hono/client'
+import { DEMO_MODE } from './demo/config'
+import { demoApi } from './demo/api'
 
 const API_BASE = import.meta.env.VITE_API_URL || 'https://api.blockfall.xyz/'
 const GAME_EVENTS_ENABLED = import.meta.env.VITE_GAME_EVENTS_ENABLED !== 'false'
 
-export const api = hc(API_BASE)
+export const api = DEMO_MODE ? demoApi : hc(API_BASE)
 
 export function tokenKey(address) {
   return `blockfall_token_${address.toLowerCase()}`
@@ -11,6 +13,7 @@ export function tokenKey(address) {
 
 export function getAuthedApi(address) {
   if (!address) return null
+  if (DEMO_MODE) return demoApi
   const token = localStorage.getItem(tokenKey(address))
   if (!token) return null
   return hc(API_BASE, {

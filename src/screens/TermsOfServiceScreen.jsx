@@ -66,7 +66,7 @@ const SECTIONS = [
     blocks: [
       {
         type: 'p',
-        text: 'BlockFall is a skill-based mini game played on the Celo blockchain. To begin a game session, players make a small on-chain transaction (approximately $0.01 USD) by calling a BlockFall smart contract function. This transaction starts the game session.',
+        text: 'BlockFall is a skill-based mini game played on the Celo blockchain. To begin a game session, players spend energy, which is bought with a small on-chain payment in G$ (GoodDollar) by calling a BlockFall smart contract function. Stablecoins can be converted to G$ in the app at a fixed rate.',
       },
       {
         type: 'p',

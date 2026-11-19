@@ -1,30 +1,32 @@
 import { useState } from 'react';
-import { useAccount, usePublicClient, useWriteContract } from 'wagmi';
-import { UserRejectedRequestError } from 'viem';
+import { usePublicClient, useWriteContract } from 'wagmi';
+import { useAccount } from '../wallet';
+import { DEMO_MODE } from '../demo/config';
+import { demoBuyItem } from '../demo/chain';
+import { parseUnits } from 'viem';
 import erc20Abi from '../abis/erc20.abi.js';
 import blockFallAbi from '../abis/BlockFallGame.abi.js';
 import {
   BLOCKFALL_GAME_ADDRESS,
-  USDT_ADDRESS,
-  USDC_ADDRESS,
-  USDm_ADDRESS,
+  GD_ADDRESS,
   PAYMENT_TOKENS,
+  STABLE_TOKEN_IDS,
+  FEE_BUFFER_USD,
 } from '../constants.js';
 import { submitWithRetry } from '../pendingRequests.js';
 import { ATTRIBUTION_SUFFIX } from '../attribution.js';
+import { isUserRejection, to18 } from '../gd.js';
 
 // txStatus: null | 'awaiting_wallet' | 'confirming' | 'rejected' | 'error' | 'success'
 
-const EXTRA_BALANCE_USD = 0.01;
+// Shown when the wallet has too little G$; screens offer a "Get G$" button for it.
+export const NOT_ENOUGH_GD = 'Not enough G$. Convert some stablecoin to G$ to buy energy.';
+export const NOT_ENOUGH_FEE =
+  'You need a little stablecoin (about $0.01) in your wallet to pay the network fee.';
 
-function get18DecimalsNormalized(amount, decimals) {
-  if (decimals === 18) return amount;
-  if (decimals < 18) {
-    return amount * 10n ** BigInt(18 - decimals);
-  } else {
-    return amount / 10n ** BigInt(decimals - 18);
-  }
-}
+// One-time G$ allowance so most purchases need a single wallet confirmation.
+// 50,000 G$ ≈ $5.9 at 8,500 G$/USD.
+const GD_APPROVAL_AMOUNT = parseUnits('50000', 18);
 
 export function usePlayGame() {
   const { address } = useAccount();
@@ -33,67 +35,81 @@ export function usePlayGame() {
   const [txStatus, setTxStatus] = useState(null);
   const [balanceError, setBalanceError] = useState(null);
 
+  async function hasFeeBalance() {
+    const balances = await Promise.all(
+      STABLE_TOKEN_IDS.map((id) =>
+        publicClient.readContract({
+          address: PAYMENT_TOKENS[id].address,
+          abi: erc20Abi,
+          functionName: 'balanceOf',
+          args: [address],
+        })
+      )
+    );
+    const minFee = parseUnits(String(FEE_BUFFER_USD), 18);
+    return STABLE_TOKEN_IDS.some((id, i) => to18(balances[i], PAYMENT_TOKENS[id].decimals) >= minFee);
+  }
+
   async function buyItem(itemTypeId) {
     setBalanceError(null);
     setTxStatus('awaiting_wallet');
     try {
-      // 1. Fetch balances and decimals for all three stablecoins (priority order: USDT > USDC > USDm)
-      const tokens = [PAYMENT_TOKENS[1], PAYMENT_TOKENS[2], PAYMENT_TOKENS[3]]; // USDT, USDC, USDm
-      const decimals = tokens.map((t) => t.decimals);
-
-      const balances = await Promise.all(
-        tokens.map((t) =>
-          publicClient.readContract({
-            address: t.address,
-            abi: erc20Abi,
-            functionName: 'balanceOf',
-            args: [address],
-          })
-        )
-      );
-
-      // 2. Select the token with the highest balance (priority order breaks ties: USDT > USDC > USDm)
-      let selectedIndex = 0;
-      for (let i = 1; i < balances.length; i++) {
-        const normalizedBalance = get18DecimalsNormalized(balances[i], decimals[i]);
-        const normalizedSelectedBalance = get18DecimalsNormalized(balances[selectedIndex], decimals[selectedIndex]);
-        if (normalizedBalance > normalizedSelectedBalance) {
-          selectedIndex = i;
-        }
+      if (DEMO_MODE) {
+        const ok = await demoBuyItem(itemTypeId, {
+          setTxStatus,
+          setBalanceError,
+          notEnoughGd: NOT_ENOUGH_GD,
+          notEnoughFee: NOT_ENOUGH_FEE,
+        });
+        if (ok) setTxStatus('success');
+        return ok;
       }
 
-      const selectedToken = tokens[selectedIndex].address;
+      // 1. G$ price and balance
+      const [price, gdBalance] = await Promise.all([
+        publicClient.readContract({
+          address: BLOCKFALL_GAME_ADDRESS,
+          abi: blockFallAbi,
+          functionName: 'priceByItem',
+          args: [BigInt(itemTypeId), GD_ADDRESS],
+        }),
+        publicClient.readContract({
+          address: GD_ADDRESS,
+          abi: erc20Abi,
+          functionName: 'balanceOf',
+          args: [address],
+        }),
+      ]);
 
-      // 3. Get the price for this item + token
-      const price = await publicClient.readContract({
-        address: BLOCKFALL_GAME_ADDRESS,
-        abi: blockFallAbi,
-        functionName: 'priceByItem',
-        args: [BigInt(itemTypeId), selectedToken],
-      });
+      if (price === 0n) {
+        throw new Error(`No G$ price set for item ${itemTypeId}`);
+      }
 
-      // 4. Check if best balance meets price + 1 cent
-      const selectedDecimals = BigInt(decimals[selectedIndex]);
-      const extraAmount = BigInt(Math.round(EXTRA_BALANCE_USD * 1000)) * 10n ** (selectedDecimals - 3n);
-      if (balances[selectedIndex] < price + extraAmount) {
+      if (gdBalance < price) {
         setTxStatus(null);
-        setBalanceError('Not enough balance');
+        setBalanceError(NOT_ENOUGH_GD);
         return false;
       }
 
-      // 5. Check allowance, approve if needed
+      // 2. Network fees are paid in stablecoin on MiniPay
+      if (!(await hasFeeBalance())) {
+        setTxStatus(null);
+        setBalanceError(NOT_ENOUGH_FEE);
+        return false;
+      }
+
+      // 3. Approve G$ if needed
       const allowance = await publicClient.readContract({
-        address: selectedToken,
+        address: GD_ADDRESS,
         abi: erc20Abi,
         functionName: 'allowance',
         args: [address, BLOCKFALL_GAME_ADDRESS],
       });
 
       if (allowance < price) {
-        // 5$ amount for selected token with correct decimals
-        const approvalAmount = 5n * 10n ** selectedDecimals;
+        const approvalAmount = price > GD_APPROVAL_AMOUNT ? price : GD_APPROVAL_AMOUNT;
         const approveTxHash = await writeContractAsync({
-          address: selectedToken,
+          address: GD_ADDRESS,
           abi: erc20Abi,
           functionName: 'approve',
           args: [BLOCKFALL_GAME_ADDRESS, approvalAmount],
@@ -110,12 +126,12 @@ export function usePlayGame() {
         setTxStatus('awaiting_wallet');
       }
 
-      // 6. Call buy(itemTypeId, paymentToken)
+      // 4. buy(itemTypeId, G$)
       const buyTxHash = await writeContractAsync({
         address: BLOCKFALL_GAME_ADDRESS,
         abi: blockFallAbi,
         functionName: 'buy',
-        args: [BigInt(itemTypeId), selectedToken],
+        args: [BigInt(itemTypeId), GD_ADDRESS],
         dataSuffix: ATTRIBUTION_SUFFIX,
       });
       setTxStatus('confirming');
@@ -127,29 +143,17 @@ export function usePlayGame() {
         throw new Error('Buy transaction reverted');
       }
 
-      // 7. Submit tx_hash to backend; persisted across refresh, retried up to 3 times.
+      // 5. Submit tx_hash to backend; persisted across refresh, retried up to 3 times.
       const submitOk = await submitWithRetry(address, 'purchase_submit', { tx_hash: buyTxHash });
       if (!submitOk) throw new Error('Purchase submission failed');
 
       setTxStatus('success');
       return true;
     } catch (err) {
-      const isRejection =
-        err instanceof UserRejectedRequestError ||
-        err?.cause instanceof UserRejectedRequestError ||
-        err?.code === 4001 ||
-        err?.message?.toLowerCase().includes('rejected') ||
-        err?.message?.toLowerCase().includes('denied by user');
-
-      if (isRejection) {
+      if (isUserRejection(err)) {
         setTxStatus('rejected');
       } else {
         console.log('Transaction error', err);
-        console.log('Error details', {
-          message: err?.message,
-          code: err?.code,
-          stack: err?.stack,
-        });
         setTxStatus('error');
       }
       return false;

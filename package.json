@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:demo": "VITE_DEMO_MODE=true vite",
     "build": "VITE_API_URL=https://api.blockfall.xyz VITE_GAME_EVENTS_ENABLED=true vite build",
     "lint": "eslint .",
     "preview": "vite preview",

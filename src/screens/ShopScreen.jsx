@@ -1,6 +1,15 @@
 import { useState } from 'react';
+import { useReadContracts } from 'wagmi';
 import { COLORS } from '../game/constants';
 import BackButton from '../components/BackButton';
+import { GdBalancePill } from '../components/GdBadge';
+import blockFallAbi from '../abis/BlockFallGame.abi.js';
+import { BLOCKFALL_GAME_ADDRESS, GD_ADDRESS } from '../constants';
+import { useTokenBalances } from '../hooks/useTokenBalances';
+import { NOT_ENOUGH_GD } from '../hooks/usePlayGame';
+import { formatGd } from '../gd';
+import { DEMO_MODE } from '../demo/config';
+import { DEMO_GD_PRICES } from '../demo/store';
 
 const SHOP_ITEMS = [
   {
@@ -9,7 +18,7 @@ const SHOP_ITEMS = [
     icon: '⚡',
     name: '10 Energy',
     desc: 'Refill 10 plays instantly',
-    price: '0.07$',
+    usdPrice: '0.07',
     color: COLORS.amber,
     amount: 10,
     isBuyable: true,
@@ -20,7 +29,7 @@ const SHOP_ITEMS = [
     icon: '⚡',
     name: '25 Energy',
     desc: 'Best value for regular players',
-    price: '0.15$',
+    usdPrice: '0.15',
     color: COLORS.orange,
     amount: 25,
     badge: 'Popular',
@@ -32,7 +41,7 @@ const SHOP_ITEMS = [
     icon: '⚡',
     name: '50 Energy',
     desc: 'Stock up and play all day',
-    price: '0.25$',
+    usdPrice: '0.25',
     color: COLORS.blueGreen,
     amount: 50,
     badge: 'Best Value',
@@ -44,16 +53,35 @@ const SHOP_ITEMS = [
     icon: '🎁',
     name: 'Mystery Box',
     desc: 'Random energy + exclusive rewards',
-    price: '0.20$',
+    usdPrice: '0.20',
     color: COLORS.brightMarine,
     amount: null,
     isBuyable: false,
   },
 ];
 
-export default function ShopScreen({ onGoHome, onAddEnergy, buyItem, balanceError, resetBalanceError }) {
+export default function ShopScreen({ onGoHome, onAddEnergy, buyItem, balanceError, resetBalanceError, onGetGd }) {
   const [buyingId, setBuyingId] = useState(null);
   const [successItem, setSuccessItem] = useState(null);
+  const { gdBalance, refetch: refetchBalances } = useTokenBalances();
+
+  // G$ prices come straight from the contract (priceByItem[item][G$]).
+  const { data: priceData } = useReadContracts({
+    contracts: SHOP_ITEMS.map((item) => ({
+      address: BLOCKFALL_GAME_ADDRESS,
+      abi: blockFallAbi,
+      functionName: 'priceByItem',
+      args: [BigInt(item.itemTypeId), GD_ADDRESS],
+    })),
+    query: { enabled: !DEMO_MODE },
+  });
+  const gdPrices = Object.fromEntries(
+    SHOP_ITEMS.map((item, i) => {
+      if (DEMO_MODE) return [item.id, DEMO_GD_PRICES[item.itemTypeId] ?? null];
+      const r = priceData?.[i];
+      return [item.id, r?.status === 'success' && r.result > 0n ? r.result : null];
+    })
+  );
 
   async function handleBuy(item) {
     if (buyingId) return;
@@ -61,6 +89,7 @@ export default function ShopScreen({ onGoHome, onAddEnergy, buyItem, balanceErro
     setBuyingId(item.id);
     const success = await buyItem(item.itemTypeId);
     setBuyingId(null);
+    refetchBalances();
     if (success) {
       setSuccessItem(item);
       onAddEnergy();
@@ -90,6 +119,9 @@ export default function ShopScreen({ onGoHome, onAddEnergy, buyItem, balanceErro
       >
         <BackButton onGoHome={onGoHome} />
         <span style={{ fontSize: 18, fontWeight: 800, color: COLORS.deepSpace }}>Shop</span>
+        <div style={{ marginLeft: 'auto' }}>
+          <GdBalancePill balance={gdBalance} onClick={onGetGd} />
+        </div>
       </div>
 
       {/* Info box */}
@@ -109,7 +141,23 @@ export default function ShopScreen({ onGoHome, onAddEnergy, buyItem, balanceErro
         }}
       >
         <span style={{ fontSize: 16 }}>ℹ️</span>
-        You can buy energy to increase games played
+        <span style={{ flex: 1 }}>Energy is bought with G$ (GoodDollar). Need more G$? Convert your stablecoins.</span>
+        <button
+          onClick={onGetGd}
+          style={{
+            background: COLORS.brightMarine,
+            color: 'white',
+            border: 'none',
+            borderRadius: 8,
+            padding: '6px 10px',
+            fontSize: 11,
+            fontWeight: 800,
+            cursor: 'pointer',
+            flexShrink: 0,
+          }}
+        >
+          Get G$
+        </button>
       </div>
 
       {/* Balance error */}
@@ -129,7 +177,25 @@ export default function ShopScreen({ onGoHome, onAddEnergy, buyItem, balanceErro
             gap: 8,
           }}
         >
-          {balanceError}
+          <span style={{ flex: 1 }}>{balanceError}</span>
+          {balanceError === NOT_ENOUGH_GD && (
+            <button
+              onClick={onGetGd}
+              style={{
+                background: '#991b1b',
+                color: 'white',
+                border: 'none',
+                borderRadius: 8,
+                padding: '6px 10px',
+                fontSize: 11,
+                fontWeight: 800,
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              Get G$
+            </button>
+          )}
         </div>
       )}
 
@@ -139,6 +205,7 @@ export default function ShopScreen({ onGoHome, onAddEnergy, buyItem, balanceErro
           <ShopItemCard
             key={item.id}
             item={item}
+            gdPrice={gdPrices[item.id]}
             buying={buyingId === item.id}
             disabled={!!buyingId}
             onBuy={() => handleBuy(item)}
@@ -222,7 +289,7 @@ export default function ShopScreen({ onGoHome, onAddEnergy, buyItem, balanceErro
   );
 }
 
-function ShopItemCard({ item, buying, disabled, onBuy }) {
+function ShopItemCard({ item, gdPrice, buying, disabled, onBuy }) {
   return (
     <div
       style={{
@@ -296,10 +363,17 @@ function ShopItemCard({ item, buying, disabled, onBuy }) {
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
         {item.isBuyable ? (
           <>
-          <div style={{ fontSize: 18, fontWeight: 900, color: item.color }}>{item.price}</div>
+          <div style={{ textAlign: 'right', lineHeight: 1.1 }}>
+            <div style={{ fontSize: 18, fontWeight: 900, color: item.color }}>
+              {gdPrice != null ? `${formatGd(gdPrice, { maxDecimals: 0 })} G$` : '…'}
+            </div>
+            <div style={{ fontSize: 10, fontWeight: 600, color: COLORS.deepSpace, opacity: 0.45 }}>
+              ≈ ${item.usdPrice}
+            </div>
+          </div>
           <button
             onClick={onBuy}
-            disabled={disabled}
+            disabled={disabled || gdPrice == null}
             style={{
               background: `linear-gradient(135deg, ${item.color}, ${item.color}bb)`,
               color: 'white',

@@ -256,7 +256,7 @@ function PodiumCard({ entry, pos, height, showReward, isMe }) {
               marginTop: 2,
             }}
           >
-            {entry.reward}$
+            {formatReward(entry)}
           </div>
         )}
       </div>
@@ -326,10 +326,15 @@ function LeaderRow({ entry, showReward, isMe }) {
               padding: '1px 7px',
             }}
           >
-            {entry.reward}$
+            {formatReward(entry)}
           </div>
         )}
       </div>
     </div>
   );
+}
+
+function formatReward(entry) {
+  if (entry.reward_token === 4) return `${Number(entry.reward).toLocaleString('en-US')} G$`;
+  return `${entry.reward}$`;
 }

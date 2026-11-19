@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
-import { useAccount, useWalletClient } from 'wagmi'
+import { useWalletClient } from 'wagmi'
+import { useAccount } from '../wallet'
+import { DEMO_MODE } from '../demo/config'
 import { useWalletInfo } from '@reown/appkit/react'
 import { api, getAuthedApi, tokenKey } from '../api.js'
 
@@ -42,6 +44,16 @@ export function useAuth() {
     async function checkAuth() {
       setAuthStatus('loading')
       setAuthError(null)
+
+      if (DEMO_MODE) {
+        const res = await getAuthedApi(address).user.$get()
+        const data = await res.json()
+        if (!cancelled) {
+          setUser(data)
+          setAuthStatus('signed_in')
+        }
+        return
+      }
 
       // First, try existing token for this address
       const token = localStorage.getItem(tokenKey(address))

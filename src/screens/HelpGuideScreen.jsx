@@ -43,16 +43,39 @@ const SECTIONS = [
     ],
   },
   {
+    icon: '🪙',
+    title: 'G$ (GoodDollar)',
+    color: COLORS.blueGreen,
+    content:
+      'BlockFall uses G$ (GoodDollar), a token on Celo. You spend G$ to buy energy in the Shop, and daily rewards are paid in G$. Your G$ balance is shown on the home screen — tap it to get more.',
+    items: [
+      { icon: '⚡', text: 'Each game uses 1 energy. Buy energy packs with G$ in the Shop.' },
+      { icon: '🎁', text: 'Daily check-ins still give you free energy.' },
+      { icon: '⛽', text: 'Network fees are paid in stablecoin, so keep about $0.01 in your wallet.' },
+    ],
+  },
+  {
+    icon: '🔄',
+    title: 'Converting Stablecoins to G$',
+    color: COLORS.brightMarine,
+    items: [
+      { icon: '1️⃣', text: 'Open Get G$ and choose USDT, USDC or USDm and an amount ($0.10 – $20).' },
+      { icon: '📤', text: 'Step 1 · Deposit: confirm the transaction that sends your stablecoin.' },
+      { icon: '📥', text: 'Step 2 · Claim: confirm a second transaction to receive your G$.' },
+      { icon: '⏳', text: 'If you leave after step 1, your G$ waits under "Ready to claim" on the Get G$ and Profile pages.' },
+    ],
+  },
+  {
     icon: '💰',
     title: 'Daily Rewards',
     color: COLORS.brightMarine,
     content:
-      "Every day, the top 25 players on the leaderboard share a portion of the protocol's revenue. Rankings reset every day at midnight UTC (00:00) — so every day is a fresh shot at the top. You can claim your rewards on the profile page. The more you play, the more points you earn, and the bigger your share of the prize pool.",
-    highlight: 'Top 25 players · Daily revenue share · Resets every day at 00:00 UTC',
+      "Every day, the top 25 players on the leaderboard share a portion of the protocol's revenue, paid in G$. Rankings reset every day at midnight UTC (00:00) — so every day is a fresh shot at the top. You can claim your rewards on the profile page. The more you play, the more points you earn, and the bigger your share of the prize pool.",
+    highlight: 'Top 25 players · Paid in G$ · Resets every day at 00:00 UTC',
   },
 ];
 
-export default function HelpGuideScreen({ onGoHome }) {
+export default function HelpGuideScreen({ onGoHome, onShowGdIntro }) {
   return (
     <div
       style={{
@@ -101,6 +124,31 @@ export default function HelpGuideScreen({ onGoHome }) {
       </div>
 
       <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {onShowGdIntro && (
+          <button
+            onClick={onShowGdIntro}
+            style={{
+              background: `linear-gradient(135deg, ${COLORS.blueGreen}, ${COLORS.brightMarine})`,
+              color: 'white',
+              border: 'none',
+              borderRadius: 18,
+              padding: '14px 18px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              cursor: 'pointer',
+              textAlign: 'left',
+              boxShadow: `0 6px 18px ${COLORS.blueGreen}44`,
+            }}
+          >
+            <span style={{ fontSize: 26 }}>✨</span>
+            <span style={{ flex: 1 }}>
+              <span style={{ display: 'block', fontSize: 15, fontWeight: 800 }}>What's new: G$ payments</span>
+              <span style={{ display: 'block', fontSize: 12, opacity: 0.85 }}>See the quick guide again</span>
+            </span>
+            <span style={{ fontSize: 18, fontWeight: 900 }}>›</span>
+          </button>
+        )}
         {SECTIONS.map(section => (
           <SectionCard key={section.title} section={section} />
         ))}

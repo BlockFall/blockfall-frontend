@@ -1,0 +1,156 @@
+import { parseUnits } from 'viem';
+import { DEFAULT_CONVERT_CONFIG, PAYMENT_TOKENS } from '../constants';
+import { DEMO_ADDRESS } from './config';
+import { demoUserResponse, getDemoState, updateDemoState } from './store';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function respond(status, body) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+  };
+}
+
+const todayISO = () => new Date().toISOString().slice(0, 10);
+
+const LEADERBOARD_NAMES = ['TetraQueen', 'LineBreaker', 'StackMaster', 'BlockBoss', 'DropZone', 'GridHero', 'FallGuy'];
+const REWARD_PERCENT = [17, 12, 8, 5.227, 5.002, 4.777, 4.552];
+
+function leaderboard() {
+  const me = { user_id: 'demo-user', name: getDemoState().name, address: DEMO_ADDRESS.toLowerCase() };
+  const build = (scores, withRewards) =>
+    scores.map((score, i) => ({
+      ...(i === 3 ? me : { user_id: `demo-${i}`, name: LEADERBOARD_NAMES[i], address: '0x0' }),
+      total_score: score,
+      rank: i + 1,
+      // Pool of $0.50 → 4,250 G$
+      ...(withRewards ? { reward: String(Math.round(42.5 * REWARD_PERCENT[i])), reward_token: 4 } : {}),
+    }));
+  const today = build([48200, 36100, 30050, getDemoState().stats.today_score, 4100, 2600, 900], false);
+  const yesterday = build([61200, 52300, 40800, 32100, 21000, 15400, 9800], true);
+  return {
+    today: { top: today, my_rank: today[3] },
+    yesterday: { top: yesterday, my_rank: yesterday[3] },
+  };
+}
+
+async function handle(path, method, args = {}) {
+  await sleep(200);
+  const body = args.json ?? {};
+
+  switch (`${method} ${path}`) {
+    case 'GET user':
+      return respond(200, demoUserResponse());
+    case 'POST user/rename':
+      updateDemoState(() => ({ name: body.name }));
+      return respond(200, { name: body.name });
+    case 'GET checkuser':
+      return respond(200, { registered: true });
+    case 'GET auth/checkname':
+      return respond(200, { available: true });
+
+    case 'POST game/start': {
+      if (getDemoState().energy <= 0) return respond(400, { error: 'Not enough energy' });
+      updateDemoState((s) => ({
+        energy: s.energy - 1,
+        stats: { ...s.stats, games_played: s.stats.games_played + 1 },
+      }));
+      return respond(200, { game_play_id: `demo-${Date.now()}` });
+    }
+    case 'POST game/end': {
+      const score = Number(body.score) || 0;
+      updateDemoState((s) => ({
+        stats: {
+          ...s.stats,
+          last_score: score,
+          best_score: Math.max(s.stats.best_score, score),
+          today_score: s.stats.today_score + score,
+          total_score: s.stats.total_score + score,
+        },
+      }));
+      return respond(200, { ok: true });
+    }
+    case 'POST game/event':
+    case 'POST purchase/submit':
+    case 'POST user_claims/submit':
+      return respond(200, { ok: true });
+
+    case 'GET checkin':
+      return respond(200, { days: getDemoState().checkins.map((date) => ({ date, checked_in: true })) });
+    case 'POST checkin': {
+      if (getDemoState().checkins.includes(todayISO())) return respond(409, { error: 'Already checked in' });
+      updateDemoState((s) => ({ checkins: [...s.checkins, todayISO()], energy: s.energy + 1 }));
+      return respond(200, { energy_granted: 1 });
+    }
+
+    case 'GET leaderboard':
+      return respond(200, leaderboard());
+
+    case 'GET convert/config':
+      return respond(200, { ...DEFAULT_CONVERT_CONFIG });
+    case 'POST convert/request': {
+      const token = PAYMENT_TOKENS[body.payment_token];
+      const usd = Number(body.amount_usd);
+      const { min_usd, max_usd, gd_per_usd } = DEFAULT_CONVERT_CONFIG;
+      if (!token || body.payment_token === 4) return respond(400, { error: 'Unsupported payment token' });
+      if (!(usd >= Number(min_usd) && usd <= Number(max_usd))) {
+        return respond(400, { error: `Amount must be between $${min_usd} and $${max_usd}` });
+      }
+      const actionId = `0x${Date.now().toString(16)}`;
+      const quote = {
+        action_id: actionId,
+        payment_token: body.payment_token,
+        token_address: token.address,
+        amount: parseUnits(body.amount_usd, token.decimals).toString(),
+        gd_amount: (parseUnits(body.amount_usd, 18) * BigInt(gd_per_usd)).toString(),
+        signature: '0xdemo',
+        expires_at: new Date(Date.now() + 15 * 60_000).toISOString(),
+      };
+      updateDemoState((s) => ({ quotes: { ...s.quotes, [actionId]: quote } }));
+      return respond(200, quote);
+    }
+    case 'POST convert/submit': {
+      const actionId = String(body.tx_hash).replace('demo-deposit:', '');
+      const quote = getDemoState().quotes[actionId];
+      if (!quote) return respond(404, { error: 'Conversion request not found' });
+      const payout = {
+        payout_id: `demo-conv-${actionId}`,
+        payout_type: 'conversion',
+        action_id: `${actionId}c`,
+        amount: quote.gd_amount,
+        payment_token: 4,
+        signature: '0xdemo',
+        claimed: false,
+      };
+      updateDemoState((s) => ({
+        pendingClaims: s.pendingClaims.some((c) => c.payout_id === payout.payout_id)
+          ? s.pendingClaims
+          : [...s.pendingClaims, payout],
+      }));
+      return respond(200, { payout });
+    }
+
+    default:
+      return respond(404, { error: 'Not available in demo mode' });
+  }
+}
+
+// Mimics the hono/client proxy: demoApi.user.rename.$post({ json }) etc.
+function node(segments) {
+  return new Proxy(
+    {},
+    {
+      get(_, prop) {
+        if (prop === 'then' || typeof prop === 'symbol') return undefined;
+        if (prop === '$get') return (args) => handle(segments.join('/'), 'GET', args);
+        if (prop === '$post') return (args) => handle(segments.join('/'), 'POST', args);
+        return node([...segments, prop]);
+      },
+    }
+  );
+}
+
+export const demoApi = node([]);

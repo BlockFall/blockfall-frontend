@@ -1,10 +1,12 @@
 import { useRef, useEffect, useState } from 'react';
-import { useAccount } from 'wagmi';
+import { useAccount } from '../wallet';
 import Logo from '../components/Logo';
 import AnimatedBlocks from '../components/AnimatedBlocks';
 import SignUpModal from '../components/SignUpModal';
 import { COLORS } from '../game/constants';
 import { multiplierLabel, msRemaining, formatCountdown } from '../boosters';
+import { GdBalancePill } from '../components/GdBadge';
+import { NOT_ENOUGH_GD } from '../hooks/usePlayGame';
 
 const FLOAT_BUTTONS_ALWAYS = [
   {
@@ -97,6 +99,7 @@ export default function HomeScreen({
   checkName,
   balanceError,
   resetBalanceError,
+  gdBalance,
 }) {
   const containerRef = useRef(null);
   const [size, setSize] = useState({ width: 600, height: 700 });
@@ -231,6 +234,9 @@ export default function HomeScreen({
               Energy
             </span>
           </div>
+        )}
+        {isSignedIn && (
+          <GdBalancePill balance={gdBalance} onClick={() => onNavigate('convert')} />
         )}
       </div>
 
@@ -463,6 +469,27 @@ export default function HomeScreen({
             gap: 8,
           }}>
             <span style={{ flex: 1 }}>{balanceError}</span>
+            {balanceError === NOT_ENOUGH_GD && (
+              <button
+                onClick={() => {
+                  resetBalanceError();
+                  onNavigate('convert');
+                }}
+                style={{
+                  background: '#d97706',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: 8,
+                  padding: '5px 10px',
+                  fontSize: 12,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                Get G$
+              </button>
+            )}
             <button
               onClick={resetBalanceError}
               style={{

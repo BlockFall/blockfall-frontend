@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { useAccount, useReconnect } from 'wagmi';
+import { useReconnect } from 'wagmi';
+import { useAccount } from './wallet';
 import { modal } from './wagmi';
 import HomeScreen from './screens/HomeScreen';
 import GameScreen from './screens/GameScreen';
@@ -8,6 +9,7 @@ import ProfileScreen from './screens/ProfileScreen';
 import ShopScreen from './screens/ShopScreen';
 import DailyCheckinScreen from './screens/DailyCheckinScreen';
 import HelpGuideScreen from './screens/HelpGuideScreen';
+import ConvertScreen from './screens/ConvertScreen';
 import PrivacyPolicyScreen from './screens/PrivacyPolicyScreen';
 import TermsOfServiceScreen from './screens/TermsOfServiceScreen';
 import { useAudio } from './audio/useAudio';
@@ -17,6 +19,12 @@ import { getAuthedApi } from './api';
 import { processPendingRequests } from './pendingRequests';
 import { TxOverlay, Toast } from './components/TxOverlay';
 import { BannedOverlay } from './components/BannedOverlay';
+import GdIntroGuide from './components/GdIntroGuide';
+import { hasSeenGdIntro } from './gdIntro';
+import { useTokenBalances } from './hooks/useTokenBalances';
+import { useConvertConfig } from './hooks/useConvert';
+import { DEMO_MODE } from './demo/config';
+import DemoOverlay from './demo/DemoOverlay';
 
 export default function App() {
   const [screen, setScreen] = useState('home');
@@ -24,7 +32,10 @@ export default function App() {
   const [gameBoostMultiplier, setGameBoostMultiplier] = useState(100);
   const [showRejectedToast, setShowRejectedToast] = useState(false);
   const [showNoEnergyModal, setShowNoEnergyModal] = useState(false);
+  const [showGdIntro, setShowGdIntro] = useState(() => !hasSeenGdIntro());
   const audio = useAudio();
+  const { gdBalance, refetch: refetchBalances } = useTokenBalances();
+  const convertConfig = useConvertConfig();
 
   const { isConnected, address } = useAccount();
   const prevAddressRef = useRef(address);
@@ -60,8 +71,9 @@ export default function App() {
   useEffect(() => {
     if (screen === 'home' && authStatus === 'signed_in') {
       refreshUser();
+      refetchBalances();
     }
-  }, [screen, authStatus, refreshUser]);
+  }, [screen, authStatus, refreshUser, refetchBalances]);
 
   // When wallet address changes, redirect to home
   useEffect(() => {
@@ -221,6 +233,7 @@ export default function App() {
             checkName={checkName}
             balanceError={balanceError}
             resetBalanceError={resetBalanceError}
+            gdBalance={gdBalance}
           />
         )}
         {screen === 'game' && (
@@ -246,13 +259,26 @@ export default function App() {
             buyItem={buyItem}
             balanceError={balanceError}
             resetBalanceError={resetBalanceError}
+            onGetGd={() => {
+              resetBalanceError();
+              setScreen('convert');
+            }}
           />
         )}
         {screen === 'checkin' && (
           <DailyCheckinScreen onGoHome={handleGoHome} onAddEnergy={handleAddEnergy} />
         )}
         {screen === 'helpguide' && (
-          <HelpGuideScreen onGoHome={handleGoHome} />
+          <HelpGuideScreen onGoHome={handleGoHome} onShowGdIntro={() => setShowGdIntro(true)} />
+        )}
+        {screen === 'convert' && (
+          <ConvertScreen
+            onGoHome={handleGoHome}
+            user={user}
+            refreshUser={refreshUser}
+            onShowGuide={() => setShowGdIntro(true)}
+            onGoShop={() => setScreen('shop')}
+          />
         )}
         {screen === 'privacy' && (
           <PrivacyPolicyScreen onGoHome={handleGoHome} />
@@ -265,6 +291,31 @@ export default function App() {
       <TxOverlay txStatus={txStatus} onClose={handleCloseTxOverlay} />
 
       {banned && <BannedOverlay onSignOut={signOut} />}
+
+      {DEMO_MODE && screen !== 'game' && (
+        <DemoOverlay
+          onReset={() => {
+            setScreen('home');
+            refreshUser();
+            setShowGdIntro(true);
+          }}
+        />
+      )}
+
+      {showGdIntro && screen !== 'game' && !banned && (
+        <GdIntroGuide
+          gdPerUsd={convertConfig.gd_per_usd}
+          onClose={() => setShowGdIntro(false)}
+          onGetGd={
+            authStatus === 'signed_in'
+              ? () => {
+                  setShowGdIntro(false);
+                  setScreen('convert');
+                }
+              : undefined
+          }
+        />
+      )}
 
       {showRejectedToast && (
         <Toast

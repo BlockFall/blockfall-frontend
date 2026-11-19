@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useAccount } from 'wagmi';
+import { useAccount } from '../wallet';
 import { COLORS } from '../game/constants';
 import BackButton from '../components/BackButton';
 import { getAuthedApi } from '../api';

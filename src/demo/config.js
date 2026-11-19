@@ -1,0 +1,12 @@
+// Demo mode: a frontend-only sandbox with a fake signed-in wallet, simulated
+// balances and simulated transactions. Nothing touches the backend or chain.
+// Enable with VITE_DEMO_MODE=true (npm run dev:demo) or, in dev, ?demo=1.
+function readDemoFlag() {
+  if (import.meta.env.VITE_DEMO_MODE === 'true') return true;
+  if (!import.meta.env.DEV || typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).get('demo') === '1';
+}
+
+export const DEMO_MODE = readDemoFlag();
+
+export const DEMO_ADDRESS = '0xDe30000000000000000000000000000000000001';
