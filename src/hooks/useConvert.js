@@ -23,6 +23,10 @@ import { executeClaim } from './useClaim.js';
  *     | 'claim_ready' | 'claiming' | 'confirming_claim'                                  (step 2)
  *     | 'done'
  */
+// Treat a deposit request as expired this long before its expires_at, so the
+// deposit tx is never signed with a request that is about to run out.
+const QUOTE_SAFETY_MS = 30_000;
+
 export function useConvert() {
   const { address } = useAccount();
   const publicClient = usePublicClient();
@@ -69,22 +73,35 @@ export function useConvert() {
         return false;
       }
 
-      // 1. Signed deposit quote from the backend
-      const res = await authedApi.convert.request.$post({
-        json: { payment_token: tokenId, amount_usd: amountUsd },
-      });
-      const quote = await res.json();
-      if (!res.ok) {
-        setStep('idle');
-        setError(quote?.error || 'Could not start the conversion. Please try again.');
-        return false;
-      }
+      // 1. Signed deposit request from the backend (valid for 5 minutes)
+      const requestQuote = async () => {
+        const res = await authedApi.convert.request.$post({
+          json: { payment_token: tokenId, amount_usd: amountUsd },
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          const err = new Error(data?.error || 'Deposit request failed');
+          err.userMessage = data?.error || 'Could not start the conversion. Please try again.';
+          throw err;
+        }
+        return data;
+      };
+      let quote = await requestQuote();
+
+      // Never send a deposit with an expired request (e.g. the user took a
+      // while to approve): fetch a fresh one right before the deposit tx.
+      const freshQuote = async () => {
+        if (Date.parse(quote.expires_at) - Date.now() < QUOTE_SAFETY_MS) {
+          quote = await requestQuote();
+        }
+        return quote;
+      };
 
       let depositHash;
       if (DEMO_MODE) {
-        depositHash = await demoDeposit(tokenId, quote, setStep);
+        depositHash = await demoDeposit(tokenId, quote, freshQuote, setStep);
       } else {
-        depositHash = await depositOnChain(quote);
+        depositHash = await depositOnChain(quote, freshQuote);
       }
 
       // 4. Backend verifies the deposit and returns the signed G$ claim
@@ -105,8 +122,8 @@ export function useConvert() {
       return false;
     }
 
-    async function depositOnChain(quote) {
-      const amount = BigInt(quote.amount);
+    async function depositOnChain(initialQuote, freshQuote) {
+      const amount = BigInt(initialQuote.amount);
       // 2. Approve the stablecoin if needed (exact amount)
       const allowance = await publicClient.readContract({
         address: token.address,
@@ -129,6 +146,7 @@ export function useConvert() {
 
       // 3. deposit(actionId, token, amount, signature)
       setStep('depositing');
+      const quote = await freshQuote();
       const depositHash = await writeContractAsync({
         address: BLOCKFALL_GAME_ADDRESS,
         abi: blockFallAbi,

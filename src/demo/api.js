@@ -113,12 +113,13 @@ async function handle(path, method, args = {}) {
       const actionId = `0x${Date.now().toString(16)}`;
       const quote = {
         action_id: actionId,
+        deposit_type: `${token.symbol.toLowerCase()}_to_gd`,
         payment_token: body.payment_token,
         token_address: token.address,
         amount: parseUnits(body.amount_usd, token.decimals).toString(),
-        gd_amount: (parseUnits(body.amount_usd, 18) * BigInt(gd_per_usd)).toString(),
+        quoted_payout_amount: (parseUnits(body.amount_usd, 18) * BigInt(gd_per_usd)).toString(),
         signature: '0xdemo',
-        expires_at: new Date(Date.now() + 15 * 60_000).toISOString(),
+        expires_at: new Date(Date.now() + 5 * 60_000).toISOString(),
       };
       updateDemoState((s) => ({ quotes: { ...s.quotes, [actionId]: quote } }));
       return respond(200, quote);
@@ -131,7 +132,7 @@ async function handle(path, method, args = {}) {
         payout_id: `demo-conv-${actionId}`,
         payout_type: 'conversion',
         action_id: `${actionId}c`,
-        amount: quote.gd_amount,
+        amount: quote.quoted_payout_amount,
         payment_token: 4,
         signature: '0xdemo',
         claimed: false,

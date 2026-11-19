@@ -76,12 +76,13 @@ export async function demoBuyItem(itemTypeId, { setTxStatus, setBalanceError, no
 }
 
 /** Step 1 of a conversion: approve + deposit stablecoin. Returns a fake tx hash. */
-export async function demoDeposit(tokenId, quote, setStep) {
+export async function demoDeposit(tokenId, initialQuote, freshQuote, setStep) {
   const t = PAYMENT_TOKENS[tokenId];
-  const human = Number(BigInt(quote.amount)) / 10 ** t.decimals;
+  const human = Number(BigInt(initialQuote.amount)) / 10 ** t.decimals;
   setStep('approving');
   await demoTx(`Approve ${t.symbol}`, [`Allow BlockFall to spend ${human} ${t.symbol}`]);
   setStep('depositing');
+  const quote = await freshQuote();
   await demoTx('Deposit', [`Send ${human} ${t.symbol} to BlockFall`], () => setStep('confirming_deposit'));
   updateDemoState((st) => ({
     balances: { ...st.balances, [tokenId]: st.balances[tokenId] - BigInt(quote.amount) },
