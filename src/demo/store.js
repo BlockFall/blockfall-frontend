@@ -80,7 +80,8 @@ export function demoUserResponse() {
     created_at: new Date().toISOString(),
     stats: { ...state.stats, energy: state.energy },
     inventory: [],
-    pending_claims: state.pendingClaims,
+    pending_claims: state.pendingClaims.filter((c) => c.payout_type !== 'conversion'),
+    pending_conversions: state.pendingClaims.filter((c) => c.payout_type === 'conversion'),
     active_booster: null,
   };
 }

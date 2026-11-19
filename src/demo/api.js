@@ -1,6 +1,6 @@
 import { parseUnits } from 'viem';
 import { DEFAULT_CONVERT_CONFIG, PAYMENT_TOKENS } from '../constants';
-import { DEMO_ADDRESS } from './config';
+import { DEMO_ADDRESS, DEMO_REWARD_TOKEN_ID } from './config';
 import { demoUserResponse, getDemoState, updateDemoState } from './store';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -26,8 +26,16 @@ function leaderboard() {
       ...(i === 3 ? me : { user_id: `demo-${i}`, name: LEADERBOARD_NAMES[i], address: '0x0' }),
       total_score: score,
       rank: i + 1,
-      // Pool of $0.50 → 4,250 G$
-      ...(withRewards ? { reward: String(Math.round(42.5 * REWARD_PERCENT[i])), reward_token: 4 } : {}),
+      // Pool of $0.50 → 4,250 G$ or 0.5 USDT
+      ...(withRewards
+        ? {
+            reward:
+              DEMO_REWARD_TOKEN_ID === 4
+                ? String(Math.round(42.5 * REWARD_PERCENT[i]))
+                : (0.005 * REWARD_PERCENT[i]).toFixed(3),
+            reward_token: DEMO_REWARD_TOKEN_ID,
+          }
+        : {}),
     }));
   const today = build([48200, 36100, 30050, getDemoState().stats.today_score, 4100, 2600, 900], false);
   const yesterday = build([61200, 52300, 40800, 32100, 21000, 15400, 9800], true);
@@ -90,7 +98,10 @@ async function handle(path, method, args = {}) {
       return respond(200, leaderboard());
 
     case 'GET convert/config':
-      return respond(200, { ...DEFAULT_CONVERT_CONFIG });
+      return respond(200, {
+        ...DEFAULT_CONVERT_CONFIG,
+        reward_token: { id: DEMO_REWARD_TOKEN_ID, ...PAYMENT_TOKENS[DEMO_REWARD_TOKEN_ID] },
+      });
     case 'POST convert/request': {
       const token = PAYMENT_TOKENS[body.payment_token];
       const usd = Number(body.amount_usd);

@@ -10,7 +10,7 @@ export default function DemoOverlay({ onReset }) {
 
   function reset() {
     try {
-      localStorage.setItem(INTRO_KEY, '0');
+      localStorage.setItem(INTRO_KEY, '');
     } catch {
       /* ignore */
     }

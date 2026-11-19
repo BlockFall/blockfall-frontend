@@ -15,7 +15,8 @@ function fmt(n) {
   return Math.round(n).toLocaleString('en-US');
 }
 
-function buildSlides(rate) {
+function buildSlides(rate, rewardSymbol) {
+  const gdRewards = rewardSymbol === 'G$';
   return [
     {
       icon: <GdIcon size={64} />,
@@ -26,7 +27,11 @@ function buildSlides(rate) {
           We switched to <b>GoodDollar (G$)</b>, a token on Celo built to share value with everyone.
           <ul style={listStyle}>
             <li>Energy is now bought with <b>G$</b></li>
-            <li>Daily rewards are now paid in <b>G$</b></li>
+            {gdRewards ? (
+              <li>Daily rewards are now paid in <b>G$</b></li>
+            ) : (
+              <li>Daily rewards are still paid in <b>{rewardSymbol}</b> for now</li>
+            )}
             <li>Your G$ balance is shown on the home screen</li>
           </ul>
         </>
@@ -80,13 +85,22 @@ function buildSlides(rate) {
     {
       icon: <span style={{ fontSize: 56 }}>🏆</span>,
       tag: 'REWARDS',
-      title: 'Daily rewards in G$',
+      title: `Daily rewards in ${rewardSymbol}`,
       body: (
         <>
-          The top 25 players each day still share the prize pool. It is now paid in <b>G$</b>.
+          {gdRewards ? (
+            <>
+              The top 25 players each day still share the prize pool. It is now paid in <b>G$</b>.
+            </>
+          ) : (
+            <>
+              The top 25 players each day share the prize pool, still paid in <b>{rewardSymbol}</b> for now.
+              Energy you buy with G$ counts toward the pool too.
+            </>
+          )}
           <ul style={listStyle}>
             <li>Claim your rewards on the Profile page</li>
-            <li>Unclaimed rewards from before the switch can still be claimed</li>
+            {gdRewards && <li>Unclaimed rewards from before the switch can still be claimed</li>}
             <li>Read this guide again any time from Help</li>
           </ul>
         </>
@@ -129,14 +143,19 @@ function StepRow({ n, title, text }) {
  * Multi-slide intro to the G$ switch. Shown once on first visit and from
  * Help / Get G$ on demand. `onGetGd` is omitted when the user isn't signed in.
  */
-export default function GdIntroGuide({ onClose, onGetGd, gdPerUsd = DEFAULT_CONVERT_CONFIG.gd_per_usd }) {
-  const slides = buildSlides(Number(gdPerUsd));
+export default function GdIntroGuide({
+  onClose,
+  onGetGd,
+  gdPerUsd = DEFAULT_CONVERT_CONFIG.gd_per_usd,
+  rewardSymbol = DEFAULT_CONVERT_CONFIG.reward_token.symbol,
+}) {
+  const slides = buildSlides(Number(gdPerUsd), rewardSymbol);
   const [index, setIndex] = useState(0);
   const slide = slides[index];
   const isLast = index === slides.length - 1;
 
   function close() {
-    markGdIntroSeen();
+    markGdIntroSeen(rewardSymbol);
     onClose();
   }
 
@@ -260,7 +279,7 @@ export default function GdIntroGuide({ onClose, onGetGd, gdPerUsd = DEFAULT_CONV
           {isLast && onGetGd && (
             <button
               onClick={() => {
-                markGdIntroSeen();
+                markGdIntroSeen(rewardSymbol);
                 onGetGd();
               }}
               style={primaryBtn}

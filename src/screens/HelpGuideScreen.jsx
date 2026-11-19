@@ -11,7 +11,8 @@ function TelegramIcon() {
   );
 }
 
-const SECTIONS = [
+function getSections(rewardSymbol) {
+  return [
   {
     icon: '🧩',
     title: 'What is BlockFall?',
@@ -47,7 +48,7 @@ const SECTIONS = [
     title: 'G$ (GoodDollar)',
     color: COLORS.blueGreen,
     content:
-      'BlockFall uses G$ (GoodDollar), a token on Celo. You spend G$ to buy energy in the Shop, and daily rewards are paid in G$. Your G$ balance is shown on the home screen — tap it to get more.',
+      `BlockFall uses G$ (GoodDollar), a token on Celo. You spend G$ to buy energy in the Shop, and daily rewards are paid in ${rewardSymbol}. Your G$ balance is shown on the home screen — tap it to get more.`,
     items: [
       { icon: '⚡', text: 'Each game uses 1 energy. Buy energy packs with G$ in the Shop.' },
       { icon: '🎁', text: 'Daily check-ins still give you free energy.' },
@@ -70,12 +71,14 @@ const SECTIONS = [
     title: 'Daily Rewards',
     color: COLORS.brightMarine,
     content:
-      "Every day, the top 25 players on the leaderboard share a portion of the protocol's revenue, paid in G$. Rankings reset every day at midnight UTC (00:00) — so every day is a fresh shot at the top. You can claim your rewards on the profile page. The more you play, the more points you earn, and the bigger your share of the prize pool.",
-    highlight: 'Top 25 players · Paid in G$ · Resets every day at 00:00 UTC',
+      `Every day, the top 25 players on the leaderboard share a portion of the protocol's revenue, paid in ${rewardSymbol}. Rankings reset every day at midnight UTC (00:00) — so every day is a fresh shot at the top. You can claim your rewards on the profile page. The more you play, the more points you earn, and the bigger your share of the prize pool.`,
+    highlight: `Top 25 players · Paid in ${rewardSymbol} · Resets every day at 00:00 UTC`,
   },
 ];
+}
 
-export default function HelpGuideScreen({ onGoHome, onShowGdIntro }) {
+export default function HelpGuideScreen({ onGoHome, onShowGdIntro, rewardSymbol = 'USDT' }) {
+  const sections = getSections(rewardSymbol);
   return (
     <div
       style={{
@@ -149,7 +152,7 @@ export default function HelpGuideScreen({ onGoHome, onShowGdIntro }) {
             <span style={{ fontSize: 18, fontWeight: 900 }}>›</span>
           </button>
         )}
-        {SECTIONS.map(section => (
+        {sections.map(section => (
           <SectionCard key={section.title} section={section} />
         ))}
       </div>

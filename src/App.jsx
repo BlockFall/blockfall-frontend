@@ -32,10 +32,13 @@ export default function App() {
   const [gameBoostMultiplier, setGameBoostMultiplier] = useState(100);
   const [showRejectedToast, setShowRejectedToast] = useState(false);
   const [showNoEnergyModal, setShowNoEnergyModal] = useState(false);
-  const [showGdIntro, setShowGdIntro] = useState(() => !hasSeenGdIntro());
+  // 'auto': show once per reward token (see gdIntro.js) · 'open': reopened by the user · 'closed'
+  const [introState, setIntroState] = useState('auto');
   const audio = useAudio();
   const { gdBalance, refetch: refetchBalances } = useTokenBalances();
   const convertConfig = useConvertConfig();
+  const rewardSymbol = convertConfig.reward_token?.symbol ?? 'USDT';
+  const showGdIntro = introState === 'open' || (introState === 'auto' && !hasSeenGdIntro(rewardSymbol));
 
   const { isConnected, address } = useAccount();
   const prevAddressRef = useRef(address);
@@ -269,14 +272,18 @@ export default function App() {
           <DailyCheckinScreen onGoHome={handleGoHome} onAddEnergy={handleAddEnergy} />
         )}
         {screen === 'helpguide' && (
-          <HelpGuideScreen onGoHome={handleGoHome} onShowGdIntro={() => setShowGdIntro(true)} />
+          <HelpGuideScreen
+            onGoHome={handleGoHome}
+            onShowGdIntro={() => setIntroState('open')}
+            rewardSymbol={rewardSymbol}
+          />
         )}
         {screen === 'convert' && (
           <ConvertScreen
             onGoHome={handleGoHome}
             user={user}
             refreshUser={refreshUser}
-            onShowGuide={() => setShowGdIntro(true)}
+            onShowGuide={() => setIntroState('open')}
             onGoShop={() => setScreen('shop')}
           />
         )}
@@ -297,7 +304,7 @@ export default function App() {
           onReset={() => {
             setScreen('home');
             refreshUser();
-            setShowGdIntro(true);
+            setIntroState('auto');
           }}
         />
       )}
@@ -305,11 +312,12 @@ export default function App() {
       {showGdIntro && screen !== 'game' && !banned && (
         <GdIntroGuide
           gdPerUsd={convertConfig.gd_per_usd}
-          onClose={() => setShowGdIntro(false)}
+          rewardSymbol={rewardSymbol}
+          onClose={() => setIntroState('closed')}
           onGetGd={
             authStatus === 'signed_in'
               ? () => {
-                  setShowGdIntro(false);
+                  setIntroState('closed');
                   setScreen('convert');
                 }
               : undefined

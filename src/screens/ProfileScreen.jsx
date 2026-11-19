@@ -162,6 +162,9 @@ export default function ProfileScreen({ audio, onToggleMute, onGoHome, address, 
     }
   }, [onRename, fetchProfile]);
 
+  // Daily rewards plus unfinished G$ conversions (step 2 not done yet).
+  const pendingClaims = [...(profile?.pending_claims ?? []), ...(profile?.pending_conversions ?? [])];
+
   return (
     <div
       style={{
@@ -274,7 +277,7 @@ export default function ProfileScreen({ audio, onToggleMute, onGoHome, address, 
           </div>
 
           {/* Pending Claims */}
-          {profile.pending_claims && profile.pending_claims.length > 0 && (
+          {pendingClaims.length > 0 && (
             <div style={{ padding: '24px 16px 0' }}>
               <div
                 style={{
@@ -286,7 +289,7 @@ export default function ProfileScreen({ audio, onToggleMute, onGoHome, address, 
                 <span>💰</span> Pending Claims
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {profile.pending_claims.map((c) => (
+                {pendingClaims.map((c) => (
                   <PendingClaimCard
                     key={c.payout_id}
                     claim={c}

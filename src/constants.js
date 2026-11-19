@@ -23,6 +23,8 @@ export const DEFAULT_CONVERT_CONFIG = {
   gd_per_usd: '8500',
   min_usd: '0.10',
   max_usd: '20',
+  // Token daily rewards are paid in; the backend switches this (DAILY_PAYOUT_TOKEN_ID).
+  reward_token: { id: 1, symbol: 'USDT', decimals: 6 },
 };
 
 // MiniPay pays network fees in stablecoin, so keep a little stablecoin aside.

@@ -66,9 +66,7 @@ export default function ConvertScreen({ onGoHome, user, refreshUser, onShowGuide
     return null;
   }, [amount, config]);
 
-  const pendingConversions = (user?.pending_claims ?? []).filter(
-    (c) => c.payout_type === 'conversion' && c.payout_id !== payout?.payout_id
-  );
+  const pendingConversions = (user?.pending_conversions ?? []).filter((c) => c.payout_id !== payout?.payout_id);
 
   const busy = STEP_1_STATES.includes(step) || STEP_2_STATES.includes(step);
   const activeStep = step === 'idle' ? 1 : STEP_1_STATES.includes(step) ? 1 : step === 'done' ? 3 : 2;
