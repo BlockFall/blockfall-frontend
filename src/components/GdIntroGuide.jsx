@@ -1,21 +1,21 @@
 import { useState } from 'react';
 import { COLORS } from '../game/constants';
 import { GdIcon } from './GdBadge';
-import { DEFAULT_CONVERT_CONFIG } from '../constants';
+import { DEFAULT_CONVERT_CONFIG, GD_ITEM_PRICES } from '../constants';
 import { markGdIntroSeen } from '../gdIntro';
 
 const ENERGY_PACKS = [
-  { energy: 1, usd: 0.01 },
-  { energy: 10, usd: 0.07 },
-  { energy: 25, usd: 0.15 },
-  { energy: 50, usd: 0.25 },
+  { energy: 1, item: 1 },
+  { energy: 10, item: 2 },
+  { energy: 25, item: 3 },
+  { energy: 50, item: 4 },
 ];
 
 function fmt(n) {
   return Math.round(n).toLocaleString('en-US');
 }
 
-function buildSlides(rate, rewardSymbol) {
+function buildSlides(rates, rewardSymbol) {
   const gdRewards = rewardSymbol === 'G$';
   return [
     {
@@ -56,7 +56,7 @@ function buildSlides(rate, rewardSymbol) {
                 }}
               >
                 <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.6 }}>⚡ {p.energy} energy</div>
-                <div style={{ fontSize: 15, fontWeight: 900, color: COLORS.deepSpace }}>{fmt(p.usd * rate)} G$</div>
+                <div style={{ fontSize: 15, fontWeight: 900, color: COLORS.deepSpace }}>{fmt(GD_ITEM_PRICES[p.item])} G$</div>
               </div>
             ))}
           </div>
@@ -67,16 +67,26 @@ function buildSlides(rate, rewardSymbol) {
     {
       icon: <span style={{ fontSize: 56 }}>🔄</span>,
       tag: 'GET G$',
-      title: 'Convert stablecoins in 2 steps',
+      title: 'Convert in 2 steps',
       body: (
         <>
-          Tap <b>Get G$</b> and pick USDT, USDC or USDm. Rate: <b>$1 = {fmt(rate)} G$</b>.
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12, textAlign: 'left' }}>
-            <StepRow n={1} title="Deposit" text="Confirm a transaction that sends your stablecoin." />
-            <StepRow n={2} title="Claim" text="Confirm a second transaction to receive your G$." />
+          On <b>Get G$</b>, swap USDT, USDC or USDm for G$, or G$ back to stablecoin.
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 10 }}>
+            <div style={{ background: '#f1f8fc', borderRadius: 10, padding: '6px 8px', fontSize: 12 }}>
+              Buy G$
+              <div style={{ fontWeight: 900, fontSize: 13 }}>$1 → {fmt(Number(rates.buy))} G$</div>
+            </div>
+            <div style={{ background: '#f1f8fc', borderRadius: 10, padding: '6px 8px', fontSize: 12 }}>
+              Sell G$
+              <div style={{ fontWeight: 900, fontSize: 13 }}>{fmt(Number(rates.sell))} G$ → $1</div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10, textAlign: 'left' }}>
+            <StepRow n={1} title="Deposit" text="Confirm a transaction that sends the token you convert." />
+            <StepRow n={2} title="Claim" text="Confirm a second transaction to receive the other token." />
           </div>
           <div style={{ marginTop: 10, fontSize: 12, opacity: 0.7 }}>
-            Keep about $0.01 of stablecoin for network fees. If you leave after step 1, your G$ waits for you under
+            Keep about $0.01 of stablecoin for network fees. If you leave after step 1, your tokens wait for you under
             &ldquo;Ready to claim&rdquo;.
           </div>
         </>
@@ -146,10 +156,10 @@ function StepRow({ n, title, text }) {
 export default function GdIntroGuide({
   onClose,
   onGetGd,
-  gdPerUsd = DEFAULT_CONVERT_CONFIG.gd_per_usd,
+  rates = DEFAULT_CONVERT_CONFIG.rates,
   rewardSymbol = DEFAULT_CONVERT_CONFIG.reward_token.symbol,
 }) {
-  const slides = buildSlides(Number(gdPerUsd), rewardSymbol);
+  const slides = buildSlides(rates, rewardSymbol);
   const [index, setIndex] = useState(0);
   const slide = slides[index];
   const isLast = index === slides.length - 1;

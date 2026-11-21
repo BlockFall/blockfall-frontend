@@ -1,15 +1,12 @@
 import { useState } from 'react';
-import { useReadContracts } from 'wagmi';
+import { parseUnits } from 'viem';
 import { COLORS } from '../game/constants';
 import BackButton from '../components/BackButton';
 import { GdBalancePill } from '../components/GdBadge';
-import blockFallAbi from '../abis/BlockFallGame.abi.js';
-import { BLOCKFALL_GAME_ADDRESS, GD_ADDRESS } from '../constants';
+import { GD_ITEM_PRICES } from '../constants';
 import { useTokenBalances } from '../hooks/useTokenBalances';
 import { NOT_ENOUGH_GD } from '../hooks/usePlayGame';
 import { formatGd } from '../gd';
-import { DEMO_MODE } from '../demo/config';
-import { DEMO_GD_PRICES } from '../demo/store';
 
 const SHOP_ITEMS = [
   {
@@ -65,22 +62,9 @@ export default function ShopScreen({ onGoHome, onAddEnergy, buyItem, balanceErro
   const [successItem, setSuccessItem] = useState(null);
   const { gdBalance, refetch: refetchBalances } = useTokenBalances();
 
-  // G$ prices come straight from the contract (priceByItem[item][G$]).
-  const { data: priceData } = useReadContracts({
-    contracts: SHOP_ITEMS.map((item) => ({
-      address: BLOCKFALL_GAME_ADDRESS,
-      abi: blockFallAbi,
-      functionName: 'priceByItem',
-      args: [BigInt(item.itemTypeId), GD_ADDRESS],
-    })),
-    query: { enabled: !DEMO_MODE },
-  });
+  // Static G$ prices ($1 = 10,000 G$), same as the on-chain priceByItem.
   const gdPrices = Object.fromEntries(
-    SHOP_ITEMS.map((item, i) => {
-      if (DEMO_MODE) return [item.id, DEMO_GD_PRICES[item.itemTypeId] ?? null];
-      const r = priceData?.[i];
-      return [item.id, r?.status === 'success' && r.result > 0n ? r.result : null];
-    })
+    SHOP_ITEMS.map((item) => [item.id, parseUnits(String(GD_ITEM_PRICES[item.itemTypeId]), 18)])
   );
 
   async function handleBuy(item) {

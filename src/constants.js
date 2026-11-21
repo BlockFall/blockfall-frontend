@@ -15,16 +15,20 @@ export const PAYMENT_TOKENS = {
 
 export const GD_TOKEN = PAYMENT_TOKENS[GD_TOKEN_ID];
 
-// Stablecoins that can be converted into G$ (priority order for defaults).
+// Stablecoins that can be converted to and from G$ (priority order for defaults).
 export const STABLE_TOKEN_IDS = [1, 2, 3];
+
+// Static G$ item prices ($1 = 10,000 G$), matching the on-chain prices.
+export const GD_ITEM_PRICES = { 1: 100, 2: 700, 3: 1500, 4: 2500, 5: 2000 };
 
 // Fallbacks only — the live values come from GET /convert/config on the backend.
 export const DEFAULT_CONVERT_CONFIG = {
-  gd_per_usd: '8500',
+  // G$ per 1 USD: item prices, buying G$ (stablecoin → G$), selling G$ (G$ → stablecoin)
+  rates: { item: '10000', buy: '8500', sell: '9000' },
   min_usd: '0.10',
   max_usd: '20',
   // Token daily rewards are paid in; the backend switches this (DAILY_PAYOUT_TOKEN_ID).
-  reward_token: { id: 1, symbol: 'USDT', decimals: 6 },
+  reward_token: { id: 4, symbol: 'G$', decimals: 18 },
 };
 
 // MiniPay pays network fees in stablecoin, so keep a little stablecoin aside.

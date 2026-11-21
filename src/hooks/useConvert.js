@@ -1,22 +1,30 @@
 import { useCallback, useEffect, useState } from 'react';
 import { usePublicClient, useWriteContract } from 'wagmi';
+import { parseUnits } from 'viem';
 import { useAccount } from '../wallet';
 import { DEMO_MODE } from '../demo/config';
 import { getDemoState } from '../demo/store';
 import { demoDeposit } from '../demo/chain';
-import { parseUnits } from 'viem';
 import erc20Abi from '../abis/erc20.abi.js';
 import blockFallAbi from '../abis/BlockFallGame.abi.js';
-import { BLOCKFALL_GAME_ADDRESS, DEFAULT_CONVERT_CONFIG, PAYMENT_TOKENS, FEE_BUFFER_USD } from '../constants.js';
+import {
+  BLOCKFALL_GAME_ADDRESS,
+  DEFAULT_CONVERT_CONFIG,
+  FEE_BUFFER_USD,
+  GD_TOKEN_ID,
+  PAYMENT_TOKENS,
+  STABLE_TOKEN_IDS,
+} from '../constants.js';
 import { api, getAuthedApi } from '../api.js';
 import { ATTRIBUTION_SUFFIX } from '../attribution.js';
-import { isUserRejection } from '../gd.js';
+import { isUserRejection, to18 } from '../gd.js';
+import { parseDepositType } from '../convert.js';
 import { executeClaim } from './useClaim.js';
 
 /**
- * Stablecoin → G$ conversion: two on-chain transactions.
- *   Step 1 (deposit): backend signs deposit params, user deposits stablecoin.
- *   Step 2 (claim):   backend verifies the deposit and signs a G$ claim.
+ * Stablecoin ⇄ G$ conversion: two on-chain transactions.
+ *   Step 1 (deposit): backend signs deposit params, user deposits the "from" token.
+ *   Step 2 (claim):   backend verifies the deposit and signs a claim for the "to" token.
  *
  * step: 'idle'
  *     | 'requesting' | 'approving' | 'depositing' | 'confirming_deposit' | 'processing'   (step 1)
@@ -34,6 +42,8 @@ export function useConvert() {
   const [step, setStep] = useState('idle');
   const [error, setError] = useState(null);
   const [payout, setPayout] = useState(null);
+  // True once the deposit tx is confirmed on-chain (even if the backend submit then fails).
+  const [depositSent, setDepositSent] = useState(false);
 
   const fail = useCallback((err, fallback) => {
     if (isUserRejection(err)) {
@@ -44,10 +54,26 @@ export function useConvert() {
     }
   }, []);
 
-  async function deposit(tokenId, amountUsd) {
+  async function readBalance(tokenId) {
+    if (DEMO_MODE) return getDemoState().balances[tokenId];
+    return publicClient.readContract({
+      address: PAYMENT_TOKENS[tokenId].address,
+      abi: erc20Abi,
+      functionName: 'balanceOf',
+      args: [address],
+    });
+  }
+
+  /**
+   * Step 1. `depositType` e.g. 'usdt_to_gd' or 'gd_to_usdt'; `amountHuman` is
+   * in the "from" token.
+   */
+  async function deposit(depositType, amountHuman) {
     setError(null);
     setPayout(null);
-    const token = PAYMENT_TOKENS[tokenId];
+    setDepositSent(false);
+    const { fromId } = parseDepositType(depositType);
+    const token = PAYMENT_TOKENS[fromId];
     const authedApi = getAuthedApi(address);
     if (!authedApi || !token) {
       setError('Please sign in again.');
@@ -55,19 +81,25 @@ export function useConvert() {
     }
 
     try {
-      // Balance check: amount + a little left for the network fee
       setStep('requesting');
-      const amount = parseUnits(amountUsd, token.decimals);
-      const feeBuffer = parseUnits(String(FEE_BUFFER_USD), token.decimals);
-      const balance = DEMO_MODE
-        ? getDemoState().balances[tokenId]
-        : await publicClient.readContract({
-            address: token.address,
-            abi: erc20Abi,
-            functionName: 'balanceOf',
-            args: [address],
-          });
-      if (balance < amount + feeBuffer) {
+      const amount = parseUnits(amountHuman, token.decimals);
+
+      // Balance checks. Network fees are paid in stablecoin on MiniPay.
+      const balance = await readBalance(fromId);
+      if (fromId === GD_TOKEN_ID) {
+        if (balance < amount) {
+          setStep('idle');
+          setError('Not enough G$.');
+          return false;
+        }
+        const minFee = parseUnits(String(FEE_BUFFER_USD), 18);
+        const stables = await Promise.all(STABLE_TOKEN_IDS.map(readBalance));
+        if (!STABLE_TOKEN_IDS.some((id, i) => to18(stables[i], PAYMENT_TOKENS[id].decimals) >= minFee)) {
+          setStep('idle');
+          setError('You need about $0.01 of stablecoin in your wallet for the network fee.');
+          return false;
+        }
+      } else if (balance < amount + parseUnits(String(FEE_BUFFER_USD), token.decimals)) {
         setStep('idle');
         setError(`Not enough ${token.symbol}. Keep about $0.01 extra for the network fee.`);
         return false;
@@ -76,7 +108,7 @@ export function useConvert() {
       // 1. Signed deposit request from the backend (valid for 5 minutes)
       const requestQuote = async () => {
         const res = await authedApi.convert.request.$post({
-          json: { payment_token: tokenId, amount_usd: amountUsd },
+          json: { deposit_type: depositType, amount: amountHuman },
         });
         const data = await res.json();
         if (!res.ok) {
@@ -97,14 +129,12 @@ export function useConvert() {
         return quote;
       };
 
-      let depositHash;
-      if (DEMO_MODE) {
-        depositHash = await demoDeposit(tokenId, quote, freshQuote, setStep);
-      } else {
-        depositHash = await depositOnChain(quote, freshQuote);
-      }
+      const depositHash = DEMO_MODE
+        ? await demoDeposit(fromId, quote, freshQuote, setStep)
+        : await depositOnChain(quote, freshQuote);
 
-      // 4. Backend verifies the deposit and returns the signed G$ claim
+      // 4. Backend verifies the deposit and returns the signed claim
+      setDepositSent(true);
       setStep('processing');
       const signedPayout = await submitDeposit(authedApi, depositHash);
       setPayout(signedPayout);
@@ -113,9 +143,7 @@ export function useConvert() {
     } catch (err) {
       setStep('idle');
       if (err?.depositSubmitted) {
-        setError(
-          'Your deposit went through. Your G$ will appear under "Ready to claim" in a minute or two.'
-        );
+        setError('Your deposit went through. It will appear under "Ready to claim" in a minute or two.');
       } else {
         fail(err, 'The deposit failed. Please try again.');
       }
@@ -124,7 +152,7 @@ export function useConvert() {
 
     async function depositOnChain(initialQuote, freshQuote) {
       const amount = BigInt(initialQuote.amount);
-      // 2. Approve the stablecoin if needed (exact amount)
+      // 2. Approve the "from" token if needed (exact amount)
       const allowance = await publicClient.readContract({
         address: token.address,
         abi: erc20Abi,
@@ -187,9 +215,10 @@ export function useConvert() {
     setStep('idle');
     setError(null);
     setPayout(null);
+    setDepositSent(false);
   }
 
-  return { step, error, payout, deposit, claim, reset, clearError: () => setError(null) };
+  return { step, error, payout, depositSent, deposit, claim, reset, clearError: () => setError(null) };
 }
 
 // Retries /convert/submit a few times: RPC nodes can lag a block behind.
@@ -221,7 +250,7 @@ export function useConvertConfig() {
       .$get()
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!cancelled && data?.gd_per_usd) setConfig(data);
+        if (!cancelled && data?.rates) setConfig(data);
       })
       .catch(() => {});
     return () => {

@@ -21,6 +21,14 @@ export function to18(amount, decimals) {
   return amount / 10n ** BigInt(decimals - 18);
 }
 
+// "1,234.5 G$" / "0.42 USDT" for any payout row ({ amount, payment_token }).
+export function formatPayoutAmount(payout, tokens, { maxDecimals } = {}) {
+  const token = tokens[payout.payment_token];
+  if (!token) return `${payout.amount} ?`;
+  const decimals = maxDecimals ?? (token.symbol === 'G$' ? 2 : 4);
+  return `${formatToken(payout.amount, token.decimals, { maxDecimals: decimals })} ${token.symbol}`;
+}
+
 export function isUserRejection(err) {
   return (
     err?.name === 'UserRejectedRequestError' ||

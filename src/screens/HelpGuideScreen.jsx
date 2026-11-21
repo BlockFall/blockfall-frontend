@@ -1,5 +1,6 @@
 import { COLORS } from '../game/constants';
 import BackButton from '../components/BackButton';
+import { DEFAULT_CONVERT_CONFIG } from '../constants';
 
 const TELEGRAM_SUPPORT_URL = 'https://t.me/blockfall_support_bot';
 
@@ -11,7 +12,8 @@ function TelegramIcon() {
   );
 }
 
-function getSections(rewardSymbol) {
+function getSections(rewardSymbol, rates) {
+  const fmt = (n) => Number(n).toLocaleString('en-US');
   return [
   {
     icon: '🧩',
@@ -57,13 +59,14 @@ function getSections(rewardSymbol) {
   },
   {
     icon: '🔄',
-    title: 'Converting Stablecoins to G$',
+    title: 'Converting G$ and Stablecoins',
     color: COLORS.brightMarine,
     items: [
-      { icon: '1️⃣', text: 'Open Get G$ and choose USDT, USDC or USDm and an amount ($0.10 – $20).' },
-      { icon: '📤', text: 'Step 1 · Deposit: confirm the transaction that sends your stablecoin.' },
-      { icon: '📥', text: 'Step 2 · Claim: confirm a second transaction to receive your G$.' },
-      { icon: '⏳', text: 'If you leave after step 1, your G$ waits under "Ready to claim" on the Get G$ and Profile pages.' },
+      { icon: '🔁', text: 'Open Get G$ and choose Buy G$ (USDT, USDC or USDm → G$) or Sell G$ (G$ → stablecoin). Amounts from $0.10 to $20.' },
+      { icon: '💱', text: `Buy: $1 = ${fmt(rates.buy)} G$ · Sell: ${fmt(rates.sell)} G$ = $1.` },
+      { icon: '📤', text: 'Step 1 · Deposit: confirm the transaction that sends the token you convert.' },
+      { icon: '📥', text: 'Step 2 · Claim: confirm a second transaction to receive the other token.' },
+      { icon: '⏳', text: 'If you leave after step 1, your tokens wait under "Ready to claim" on the Get G$ and Profile pages.' },
     ],
   },
   {
@@ -77,8 +80,8 @@ function getSections(rewardSymbol) {
 ];
 }
 
-export default function HelpGuideScreen({ onGoHome, onShowGdIntro, rewardSymbol = 'USDT' }) {
-  const sections = getSections(rewardSymbol);
+export default function HelpGuideScreen({ onGoHome, onShowGdIntro, rewardSymbol = 'G$', rates = DEFAULT_CONVERT_CONFIG.rates }) {
+  const sections = getSections(rewardSymbol, rates);
   return (
     <div
       style={{

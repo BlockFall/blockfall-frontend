@@ -276,6 +276,7 @@ export default function App() {
             onGoHome={handleGoHome}
             onShowGdIntro={() => setIntroState('open')}
             rewardSymbol={rewardSymbol}
+            rates={convertConfig.rates}
           />
         )}
         {screen === 'convert' && (
@@ -311,7 +312,7 @@ export default function App() {
 
       {showGdIntro && screen !== 'game' && !banned && (
         <GdIntroGuide
-          gdPerUsd={convertConfig.gd_per_usd}
+          rates={convertConfig.rates}
           rewardSymbol={rewardSymbol}
           onClose={() => setIntroState('closed')}
           onGetGd={

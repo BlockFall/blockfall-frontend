@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
-import { formatUnits } from 'viem';
 import { COLORS } from '../game/constants';
 import BackButton from '../components/BackButton';
 import { getAuthedApi } from '../api';
 import { PAYMENT_TOKENS } from '../constants';
+import { formatPayoutAmount } from '../gd';
 import { useClaim } from '../hooks/useClaim';
 import { TxOverlay, Toast } from '../components/TxOverlay';
 import SignUpModal from '../components/SignUpModal';
@@ -30,7 +30,7 @@ function getItemTypeInfo(itemType) {
 
 const PAYOUT_TYPE_LABELS = {
   daily_reward: { name: 'Daily Reward', icon: '🏆' },
-  conversion: { name: 'G$ Conversion', icon: '🔄' },
+  conversion: { name: 'Conversion', icon: '🔄' },
   checkin: { name: 'Daily Check-in', icon: '📅' },
   game: { name: 'Game Reward', icon: '🎮' },
   mystery_box: { name: 'Mystery Box Reward', icon: '💵' },
@@ -393,12 +393,6 @@ export default function ProfileScreen({ audio, onToggleMute, onGoHome, address, 
 function PendingClaimCard({ claim, onClaim, isClaiming, disabled }) {
   const tokenInfo = PAYMENT_TOKENS[claim.payment_token];
   const payoutInfo = PAYOUT_TYPE_LABELS[claim.payout_type] || { name: 'Reward', icon: '💵' };
-  const decimals = tokenInfo?.decimals ?? null;
-
-  const formattedAmount =
-    decimals != null
-      ? Number(formatUnits(BigInt(claim.amount), decimals)).toLocaleString('en-US', { maximumFractionDigits: 4 })
-      : null;
 
   return (
     <div
@@ -419,7 +413,7 @@ function PendingClaimCard({ claim, onClaim, isClaiming, disabled }) {
           {payoutInfo.name}
         </div>
         <div style={{ fontSize: 18, fontWeight: 900, color: COLORS.blueGreen }}>
-          {formattedAmount ?? '…'} {tokenInfo?.symbol ?? '?'}
+          {formatPayoutAmount(claim, PAYMENT_TOKENS)}
         </div>
       </div>
       <button

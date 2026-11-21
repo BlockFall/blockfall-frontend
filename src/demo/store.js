@@ -1,11 +1,14 @@
 import { useSyncExternalStore } from 'react';
 import { parseUnits } from 'viem';
 import { DEMO_ADDRESS } from './config';
+import { GD_ITEM_PRICES } from '../constants';
 
 const gd = (n) => parseUnits(String(n), 18);
 
-// G$ prices per item type (USD price × 8,500), mirroring setup-game.ts.
-export const DEMO_GD_PRICES = { 1: gd(85), 2: gd(595), 3: gd(1275), 4: gd(2125), 5: gd(1700) };
+// Static G$ item prices ($1 = 10,000 G$).
+export const DEMO_GD_PRICES = Object.fromEntries(
+  Object.entries(GD_ITEM_PRICES).map(([id, price]) => [id, gd(price)])
+);
 export const DEMO_ENERGY_BY_ITEM = { 1: 1, 2: 10, 3: 25, 4: 50, 5: 5 };
 
 function initialState() {

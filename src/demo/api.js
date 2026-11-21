@@ -1,5 +1,6 @@
 import { parseUnits } from 'viem';
 import { DEFAULT_CONVERT_CONFIG, PAYMENT_TOKENS } from '../constants';
+import { parseDepositType, quoteConversion } from '../convert';
 import { DEMO_ADDRESS, DEMO_REWARD_TOKEN_ID } from './config';
 import { demoUserResponse, getDemoState, updateDemoState } from './store';
 
@@ -103,25 +104,35 @@ async function handle(path, method, args = {}) {
         reward_token: { id: DEMO_REWARD_TOKEN_ID, ...PAYMENT_TOKENS[DEMO_REWARD_TOKEN_ID] },
       });
     case 'POST convert/request': {
-      const token = PAYMENT_TOKENS[body.payment_token];
-      const usd = Number(body.amount_usd);
-      const { min_usd, max_usd, gd_per_usd } = DEFAULT_CONVERT_CONFIG;
-      if (!token || body.payment_token === 4) return respond(400, { error: 'Unsupported payment token' });
-      if (!(usd >= Number(min_usd) && usd <= Number(max_usd))) {
+      const { min_usd, max_usd, rates } = DEFAULT_CONVERT_CONFIG;
+      let parsed;
+      try {
+        parsed = parseDepositType(String(body.deposit_type));
+      } catch {
+        parsed = null;
+      }
+      if (!parsed || !PAYMENT_TOKENS[parsed.fromId] || !PAYMENT_TOKENS[parsed.toId]) {
+        return respond(400, { error: 'Unsupported conversion' });
+      }
+      const stableId = parsed.direction === 'buy' ? parsed.fromId : parsed.toId;
+      const q = quoteConversion(parsed.direction, stableId, String(body.amount), rates);
+      if (!q || q.payout === 0n || q.usd < Number(min_usd) || q.usd > Number(max_usd)) {
         return respond(400, { error: `Amount must be between $${min_usd} and $${max_usd}` });
       }
+      const from = PAYMENT_TOKENS[parsed.fromId];
       const actionId = `0x${Date.now().toString(16)}`;
       const quote = {
         action_id: actionId,
-        deposit_type: `${token.symbol.toLowerCase()}_to_gd`,
-        payment_token: body.payment_token,
-        token_address: token.address,
-        amount: parseUnits(body.amount_usd, token.decimals).toString(),
-        quoted_payout_amount: (parseUnits(body.amount_usd, 18) * BigInt(gd_per_usd)).toString(),
+        deposit_type: body.deposit_type,
+        payment_token: parsed.fromId,
+        payout_token: parsed.toId,
+        token_address: from.address,
+        amount: parseUnits(String(body.amount), from.decimals).toString(),
+        quoted_payout_amount: q.payout.toString(),
         signature: '0xdemo',
         expires_at: new Date(Date.now() + 5 * 60_000).toISOString(),
       };
-      updateDemoState((s) => ({ quotes: { ...s.quotes, [actionId]: quote } }));
+      updateDemoState((st) => ({ quotes: { ...st.quotes, [actionId]: quote } }));
       return respond(200, quote);
     }
     case 'POST convert/submit': {
@@ -133,7 +144,7 @@ async function handle(path, method, args = {}) {
         payout_type: 'conversion',
         action_id: `${actionId}c`,
         amount: quote.quoted_payout_amount,
-        payment_token: 4,
+        payment_token: quote.payout_token,
         signature: '0xdemo',
         claimed: false,
       };
