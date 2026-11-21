@@ -1,21 +1,10 @@
 import { useState } from 'react';
 import { COLORS } from '../game/constants';
 import { GdIcon } from './GdBadge';
-import { DEFAULT_CONVERT_CONFIG, GD_ITEM_PRICES } from '../constants';
+import { DEFAULT_CONVERT_CONFIG } from '../constants';
 import { markGdIntroSeen } from '../gdIntro';
 
-const ENERGY_PACKS = [
-  { energy: 1, item: 1 },
-  { energy: 10, item: 2 },
-  { energy: 25, item: 3 },
-  { energy: 50, item: 4 },
-];
-
-function fmt(n) {
-  return Math.round(n).toLocaleString('en-US');
-}
-
-function buildSlides(rates, rewardSymbol) {
+function buildSlides(rewardSymbol) {
   const gdRewards = rewardSymbol === 'G$';
   return [
     {
@@ -34,61 +23,6 @@ function buildSlides(rates, rewardSymbol) {
             )}
             <li>Your G$ balance is shown on the home screen</li>
           </ul>
-        </>
-      ),
-    },
-    {
-      icon: <span style={{ fontSize: 56 }}>⚡</span>,
-      tag: 'ENERGY',
-      title: 'Buy energy with G$',
-      body: (
-        <>
-          Every game uses 1 energy. Top up in the Shop:
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
-            {ENERGY_PACKS.map((p) => (
-              <div
-                key={p.energy}
-                style={{
-                  background: '#f1f8fc',
-                  borderRadius: 10,
-                  padding: '8px 10px',
-                  textAlign: 'left',
-                }}
-              >
-                <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.6 }}>⚡ {p.energy} energy</div>
-                <div style={{ fontSize: 15, fontWeight: 900, color: COLORS.deepSpace }}>{fmt(GD_ITEM_PRICES[p.item])} G$</div>
-              </div>
-            ))}
-          </div>
-          <div style={{ marginTop: 10, fontSize: 12, opacity: 0.7 }}>Free daily check-in energy works the same as before.</div>
-        </>
-      ),
-    },
-    {
-      icon: <span style={{ fontSize: 56 }}>🔄</span>,
-      tag: 'GET G$',
-      title: 'Convert in 2 steps',
-      body: (
-        <>
-          On <b>Get G$</b>, swap USDT, USDC or USDm for G$, or G$ back to stablecoin.
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 10 }}>
-            <div style={{ background: '#f1f8fc', borderRadius: 10, padding: '6px 8px', fontSize: 12 }}>
-              Buy G$
-              <div style={{ fontWeight: 900, fontSize: 13 }}>$1 → {fmt(Number(rates.buy))} G$</div>
-            </div>
-            <div style={{ background: '#f1f8fc', borderRadius: 10, padding: '6px 8px', fontSize: 12 }}>
-              Sell G$
-              <div style={{ fontWeight: 900, fontSize: 13 }}>{fmt(Number(rates.sell))} G$ → $1</div>
-            </div>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10, textAlign: 'left' }}>
-            <StepRow n={1} title="Deposit" text="Confirm a transaction that sends the token you convert." />
-            <StepRow n={2} title="Claim" text="Confirm a second transaction to receive the other token." />
-          </div>
-          <div style={{ marginTop: 10, fontSize: 12, opacity: 0.7 }}>
-            Keep about $0.01 of stablecoin for network fees. If you leave after step 1, your tokens wait for you under
-            &ldquo;Ready to claim&rdquo;.
-          </div>
         </>
       ),
     },
@@ -121,45 +55,16 @@ function buildSlides(rates, rewardSymbol) {
 
 const listStyle = { textAlign: 'left', margin: '10px 0 0', paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 4 };
 
-function StepRow({ n, title, text }) {
-  return (
-    <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', background: '#f1f8fc', borderRadius: 10, padding: '8px 10px' }}>
-      <span
-        style={{
-          width: 22,
-          height: 22,
-          borderRadius: '50%',
-          background: COLORS.brightMarine,
-          color: 'white',
-          fontSize: 12,
-          fontWeight: 900,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          flexShrink: 0,
-        }}
-      >
-        {n}
-      </span>
-      <div>
-        <div style={{ fontSize: 13, fontWeight: 800, color: COLORS.deepSpace }}>{title}</div>
-        <div style={{ fontSize: 12, opacity: 0.75 }}>{text}</div>
-      </div>
-    </div>
-  );
-}
-
 /**
- * Multi-slide intro to the G$ switch. Shown once on first visit and from
+ * Two-slide intro to the G$ switch (what changed, daily rewards). Shown once on first visit and from
  * Help / Get G$ on demand. `onGetGd` is omitted when the user isn't signed in.
  */
 export default function GdIntroGuide({
   onClose,
   onGetGd,
-  rates = DEFAULT_CONVERT_CONFIG.rates,
   rewardSymbol = DEFAULT_CONVERT_CONFIG.reward_token.symbol,
 }) {
-  const slides = buildSlides(rates, rewardSymbol);
+  const slides = buildSlides(rewardSymbol);
   const [index, setIndex] = useState(0);
   const slide = slides[index];
   const isLast = index === slides.length - 1;

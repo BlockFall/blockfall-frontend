@@ -7,6 +7,7 @@ import { COLORS } from '../game/constants';
 import { multiplierLabel, msRemaining, formatCountdown } from '../boosters';
 import { GdBalancePill } from '../components/GdBadge';
 import { NOT_ENOUGH_GD } from '../hooks/usePlayGame';
+import { GD_ITEM_PRICES } from '../constants';
 
 const FLOAT_BUTTONS_ALWAYS = [
   {
@@ -364,7 +365,7 @@ export default function HomeScreen({
               marginBottom: 32,
             }}
           >
-            {noEnergy ? 'PLAY (0.01$)' : 'PLAY'}
+            {noEnergy ? `PLAY (${GD_ITEM_PRICES[1].toLocaleString('en-US')} G$)` : 'PLAY'}
             <span style={{
               position: 'absolute', top: 0, left: '-100%', width: '60%', height: '100%',
               background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent)',
