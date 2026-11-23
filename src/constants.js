@@ -25,7 +25,6 @@ export const GD_ITEM_PRICES = { 1: 100, 2: 700, 3: 1500, 4: 2500, 5: 2000 };
 export const DEFAULT_CONVERT_CONFIG = {
   // G$ per 1 USD: item prices, buying G$ (stablecoin → G$), selling G$ (G$ → stablecoin)
   rates: { item: '10000', buy: '8500', sell: '9000' },
-  min_usd: '0.10',
   max_usd: '20',
   // Token daily rewards are paid in; the backend switches this (DAILY_PAYOUT_TOKEN_ID).
   reward_token: { id: 4, symbol: 'G$', decimals: 18 },

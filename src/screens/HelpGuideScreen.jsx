@@ -62,7 +62,7 @@ function getSections(rewardSymbol, rates) {
     title: 'Converting G$ and Stablecoins',
     color: COLORS.brightMarine,
     items: [
-      { icon: '🔁', text: 'Open Get G$ and choose Buy G$ (USDT, USDC or USDm → G$) or Sell G$ (G$ → stablecoin). Amounts from $0.10 to $20.' },
+      { icon: '🔁', text: 'Open Get G$ and choose Buy G$ (USDT, USDC or USDm → G$) or Sell G$ (G$ → stablecoin). Up to $20 per conversion.' },
       { icon: '💱', text: `Buy: $1 = ${fmt(rates.buy)} G$ · Sell: ${fmt(rates.sell)} G$ = $1.` },
       { icon: '📤', text: 'Step 1 · Deposit: confirm the transaction that sends the token you convert.' },
       { icon: '📥', text: 'Step 2 · Claim: confirm a second transaction to receive the other token.' },

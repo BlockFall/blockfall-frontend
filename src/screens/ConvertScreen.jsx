@@ -58,7 +58,8 @@ export default function ConvertScreen({ onGoHome, user, refreshUser, onShowGuide
   const amountError = useMemo(() => {
     if (!amount) return 'Enter an amount';
     if (!quote) return 'Enter a valid amount (up to 6 decimals)';
-    if (quote.payout === 0n || quote.usd < Number(config.min_usd)) return `Minimum is $${config.min_usd}`;
+    // No minimum, but both sides must be greater than 0.
+    if (Number(amount) === 0 || quote.payout === 0n) return 'Amount is too small';
     if (quote.usd > Number(config.max_usd)) return `Maximum is $${config.max_usd}`;
     return null;
   }, [amount, quote, config]);
@@ -276,12 +277,7 @@ export default function ConvertScreen({ onGoHome, user, refreshUser, onShowGuide
             </span>
           </TokenBox>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#64748b', marginTop: 10 }}>
-            <span>Rate: {rateText}</span>
-            <span>
-              ${config.min_usd} – ${config.max_usd}
-            </span>
-          </div>
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 10 }}>Rate: {rateText}</div>
 
           {amountError && amount && (
             <div style={errorBox}>{amountError}</div>

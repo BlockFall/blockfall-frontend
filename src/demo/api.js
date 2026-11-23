@@ -104,7 +104,7 @@ async function handle(path, method, args = {}) {
         reward_token: { id: DEMO_REWARD_TOKEN_ID, ...PAYMENT_TOKENS[DEMO_REWARD_TOKEN_ID] },
       });
     case 'POST convert/request': {
-      const { min_usd, max_usd, rates } = DEFAULT_CONVERT_CONFIG;
+      const { max_usd, rates } = DEFAULT_CONVERT_CONFIG;
       let parsed;
       try {
         parsed = parseDepositType(String(body.deposit_type));
@@ -116,8 +116,11 @@ async function handle(path, method, args = {}) {
       }
       const stableId = parsed.direction === 'buy' ? parsed.fromId : parsed.toId;
       const q = quoteConversion(parsed.direction, stableId, String(body.amount), rates);
-      if (!q || q.payout === 0n || q.usd < Number(min_usd) || q.usd > Number(max_usd)) {
-        return respond(400, { error: `Amount must be between $${min_usd} and $${max_usd}` });
+      if (!q || Number(body.amount) === 0 || q.payout === 0n) {
+        return respond(400, { error: 'Amount is too small' });
+      }
+      if (q.usd > Number(max_usd)) {
+        return respond(400, { error: `Maximum is $${max_usd} per conversion` });
       }
       const from = PAYMENT_TOKENS[parsed.fromId];
       const actionId = `0x${Date.now().toString(16)}`;
