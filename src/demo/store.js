@@ -11,6 +11,11 @@ export const DEMO_GD_PRICES = Object.fromEntries(
 );
 export const DEMO_ENERGY_BY_ITEM = { 1: 1, 2: 10, 3: 25, 4: 50, 5: 5 };
 
+// Mystery box prizes in the order demo boxes reveal them: 100 G$ first so the
+// G$ prize flow is easy to see, then 5 energy, then 25 G$.
+export const DEMO_MYSTERY_BOX_PRIZES = [303, 5, 301];
+export const DEMO_GD_PRIZE_BY_ITEM = { 301: '25', 302: '50', 303: '100' };
+
 function initialState() {
   return {
     name: 'DemoPlayer',
@@ -43,6 +48,14 @@ function initialState() {
     ],
     quotes: {},
     checkins: [],
+    // Three unopened mystery boxes; prizes come from DEMO_MYSTERY_BOX_PRIZES in order.
+    inventory: [1, 2, 3].map((n) => ({
+      item_id: `demo-box-${n}`,
+      item_type: 101,
+      acquisition_type: 'daily_check_in',
+      acquisition_date: new Date().toISOString(),
+    })),
+    boxesOpened: 0,
     walletPrompt: null,
   };
 }
@@ -82,7 +95,7 @@ export function demoUserResponse() {
     is_banned: false,
     created_at: new Date().toISOString(),
     stats: { ...state.stats, energy: state.energy },
-    inventory: [],
+    inventory: state.inventory,
     pending_claims: state.pendingClaims.filter((c) => c.payout_type !== 'conversion'),
     pending_conversions: state.pendingClaims.filter((c) => c.payout_type === 'conversion'),
     active_booster: null,

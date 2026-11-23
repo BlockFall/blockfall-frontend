@@ -4,6 +4,7 @@ import BackButton from '../components/BackButton';
 import { getAuthedApi } from '../api';
 import { PAYMENT_TOKENS } from '../constants';
 import { formatPayoutAmount } from '../gd';
+import { GdIcon } from '../components/GdBadge';
 import { useClaim } from '../hooks/useClaim';
 import { TxOverlay, Toast } from '../components/TxOverlay';
 import SignUpModal from '../components/SignUpModal';
@@ -33,7 +34,7 @@ const PAYOUT_TYPE_LABELS = {
   conversion: { name: 'Conversion', icon: '🔄' },
   checkin: { name: 'Daily Check-in', icon: '📅' },
   game: { name: 'Game Reward', icon: '🎮' },
-  mystery_box: { name: 'Mystery Box Reward', icon: '💵' },
+  mystery_box: { name: 'Mystery Box Reward', icon: '🎁' },
 };
 
 export default function ProfileScreen({ audio, onToggleMute, onGoHome, address, checkName, onRename }) {
@@ -355,6 +356,12 @@ export default function ProfileScreen({ audio, onToggleMute, onGoHome, address, 
           result={openResult}
           error={openError}
           onClose={handleCloseOpenOverlay}
+          onClaimGd={(payout) => {
+            // Close the reveal, then send the claim tx (TxOverlay shows progress).
+            // If it fails or is rejected, it stays under Pending Claims.
+            handleCloseOpenOverlay();
+            handleClaim(payout);
+          }}
         />
       )}
       {(activatingId || activationResult || activationError) && (
@@ -747,7 +754,7 @@ function ActiveBoosterWarning({ activeBooster, onClose }) {
   );
 }
 
-function MysteryBoxOpenOverlay({ result, error, onClose }) {
+function MysteryBoxOpenOverlay({ result, error, onClose, onClaimGd }) {
   const [revealed, setRevealed] = useState(false);
 
   useEffect(() => {
@@ -756,6 +763,7 @@ function MysteryBoxOpenOverlay({ result, error, onClose }) {
     return () => clearTimeout(t);
   }, [result]);
 
+  const isGd = !!result?.gd_payout;
   const isEnergy = result && (result.energy_granted ?? 0) > 0;
   const isBooster = result && !isEnergy && BOOSTER_ITEM_TYPES.has(result.prize_item_type);
 
@@ -823,6 +831,8 @@ function MysteryBoxOpenOverlay({ result, error, onClose }) {
               Opening Mystery Box…
             </div>
           </>
+        ) : isGd ? (
+          <GdReveal payout={result.gd_payout} onClaim={() => onClaimGd(result.gd_payout)} onLater={onClose} />
         ) : isEnergy ? (
           <EnergyReveal amount={result.energy_granted} onClose={onClose} />
         ) : isBooster ? (
@@ -884,6 +894,92 @@ function MysteryBoxOpenOverlay({ result, error, onClose }) {
         }
       `}</style>
     </div>
+  );
+}
+
+function GdReveal({ payout, onClaim, onLater }) {
+  return (
+    <>
+      <div style={{ position: 'relative', width: 140, height: 140 }}>
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            borderRadius: '50%',
+            background: `radial-gradient(circle, ${COLORS.skyBlue} 0%, ${COLORS.blueGreen}88 45%, transparent 70%)`,
+            animation: 'energyBurst 0.6s ease forwards',
+          }}
+        />
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            animation: 'boosterMagic 0.7s ease forwards',
+          }}
+        >
+          <GdIcon size={84} />
+        </div>
+        {['10%', '85%', '15%', '80%'].map((pos, i) => (
+          <div
+            key={i}
+            style={{
+              position: 'absolute',
+              top: i < 2 ? pos : 'auto',
+              bottom: i >= 2 ? pos : 'auto',
+              left: i % 2 === 0 ? '5%' : '85%',
+              fontSize: 18,
+              animation: `sparkle 1.2s ease ${i * 0.15}s infinite`,
+            }}
+          >
+            ✨
+          </div>
+        ))}
+      </div>
+      <div style={{ fontSize: 24, fontWeight: 900, color: COLORS.blueGreen }}>
+        +{formatPayoutAmount(payout, PAYMENT_TOKENS, { maxDecimals: 0 })}
+      </div>
+      <div style={{ fontSize: 13, color: COLORS.deepSpace, opacity: 0.7, lineHeight: 1.45 }}>
+        Claim it to your wallet with one transaction. You can also claim it later from Pending Claims.
+      </div>
+      <div style={{ display: 'flex', gap: 10, width: '100%' }}>
+        <button
+          onClick={onLater}
+          style={{
+            flex: 1,
+            background: COLORS.skyBlue + '33',
+            color: COLORS.deepSpace,
+            border: 'none',
+            borderRadius: 12,
+            padding: '12px 16px',
+            fontSize: 15,
+            fontWeight: 800,
+            cursor: 'pointer',
+          }}
+        >
+          Later
+        </button>
+        <button
+          onClick={onClaim}
+          style={{
+            flex: 1,
+            background: `linear-gradient(135deg, ${COLORS.blueGreen}, ${COLORS.brightMarine})`,
+            color: 'white',
+            border: 'none',
+            borderRadius: 12,
+            padding: '12px 16px',
+            fontSize: 15,
+            fontWeight: 800,
+            cursor: 'pointer',
+            boxShadow: `0 6px 18px ${COLORS.blueGreen}55`,
+          }}
+        >
+          Claim now
+        </button>
+      </div>
+    </>
   );
 }
 

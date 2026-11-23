@@ -2,7 +2,14 @@ import { parseUnits } from 'viem';
 import { DEFAULT_CONVERT_CONFIG, PAYMENT_TOKENS } from '../constants';
 import { parseDepositType, quoteConversion } from '../convert';
 import { DEMO_ADDRESS, DEMO_REWARD_TOKEN_ID } from './config';
-import { demoUserResponse, getDemoState, updateDemoState } from './store';
+import {
+  DEMO_ENERGY_BY_ITEM,
+  DEMO_GD_PRIZE_BY_ITEM,
+  DEMO_MYSTERY_BOX_PRIZES,
+  demoUserResponse,
+  getDemoState,
+  updateDemoState,
+} from './store';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -93,6 +100,38 @@ async function handle(path, method, args = {}) {
       if (getDemoState().checkins.includes(todayISO())) return respond(409, { error: 'Already checked in' });
       updateDemoState((s) => ({ checkins: [...s.checkins, todayISO()], energy: s.energy + 1 }));
       return respond(200, { energy_granted: 1 });
+    }
+
+    case 'POST mystery-box/open': {
+      const s = getDemoState();
+      if (!s.inventory.some((i) => i.item_id === body.item_id)) {
+        return respond(404, { error: 'Mystery box not found or already opened' });
+      }
+      const prize = DEMO_MYSTERY_BOX_PRIZES[s.boxesOpened % DEMO_MYSTERY_BOX_PRIZES.length];
+      const energy = DEMO_ENERGY_BY_ITEM[prize] ?? null;
+      const gd = DEMO_GD_PRIZE_BY_ITEM[prize];
+      const gdPayout = gd
+        ? {
+            payout_id: `demo-mbox-${body.item_id}`,
+            payout_type: 'mystery_box',
+            action_id: `0x${Date.now().toString(16)}`,
+            amount: parseUnits(gd, 18).toString(),
+            payment_token: 4,
+            signature: '0xdemo',
+          }
+        : null;
+      updateDemoState((st) => ({
+        boxesOpened: st.boxesOpened + 1,
+        inventory: st.inventory.filter((i) => i.item_id !== body.item_id),
+        energy: st.energy + (energy ?? 0),
+        pendingClaims: gdPayout ? [...st.pendingClaims, gdPayout] : st.pendingClaims,
+      }));
+      return respond(200, {
+        prize_item_type: prize,
+        prize_user_item_id: null,
+        energy_granted: energy,
+        gd_payout: gdPayout,
+      });
     }
 
     case 'GET leaderboard':
