@@ -266,6 +266,7 @@ export default function App() {
               resetBalanceError();
               setScreen('convert');
             }}
+            onOpenProfile={() => setScreen('profile')}
           />
         )}
         {screen === 'checkin' && (

@@ -3,7 +3,7 @@ import { parseUnits } from 'viem';
 import { COLORS } from '../game/constants';
 import BackButton from '../components/BackButton';
 import { GdBalancePill } from '../components/GdBadge';
-import { GD_ITEM_PRICES } from '../constants';
+import { GD_ITEM_PRICES, MYSTERY_BOX_ITEM_TYPE } from '../constants';
 import { useTokenBalances } from '../hooks/useTokenBalances';
 import { NOT_ENOUGH_GD } from '../hooks/usePlayGame';
 import { formatGd } from '../gd';
@@ -46,18 +46,26 @@ const SHOP_ITEMS = [
   },
   {
     id: 'mysterybox',
-    itemTypeId: 5,
+    itemTypeId: MYSTERY_BOX_ITEM_TYPE,
     icon: '🎁',
     name: 'Mystery Box',
-    desc: 'Random energy + exclusive rewards',
+    desc: 'Energy, boosts or up to 100 G$',
     usdPrice: '0.20',
     color: COLORS.brightMarine,
     amount: null,
-    isBuyable: false,
+    isBuyable: true,
   },
 ];
 
-export default function ShopScreen({ onGoHome, onAddEnergy, buyItem, balanceError, resetBalanceError, onGetGd }) {
+export default function ShopScreen({
+  onGoHome,
+  onAddEnergy,
+  buyItem,
+  balanceError,
+  resetBalanceError,
+  onGetGd,
+  onOpenProfile,
+}) {
   const [buyingId, setBuyingId] = useState(null);
   const [successItem, setSuccessItem] = useState(null);
   const { gdBalance, refetch: refetchBalances } = useTokenBalances();
@@ -249,8 +257,31 @@ export default function ShopScreen({ onGoHome, onAddEnergy, buyItem, balanceErro
                 lineHeight: 1.4,
               }}
             >
-              You have bought {successItem.amount} energy. You can play more.
+              {successItem.itemTypeId === MYSTERY_BOX_ITEM_TYPE
+                ? 'You have bought a Mystery Box. Open it from your Profile.'
+                : `You have bought ${successItem.amount} energy. You can play more.`}
             </p>
+            {successItem.itemTypeId === MYSTERY_BOX_ITEM_TYPE && (
+              <button
+                onClick={() => {
+                  setSuccessItem(null);
+                  onOpenProfile();
+                }}
+                style={{
+                  background: `linear-gradient(135deg, ${COLORS.brightMarine}, ${COLORS.brightMarine}bb)`,
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: 12,
+                  padding: '12px 28px',
+                  fontSize: 15,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  marginBottom: -8,
+                }}
+              >
+                Open it now
+              </button>
+            )}
             <button
               onClick={() => setSuccessItem(null)}
               style={{

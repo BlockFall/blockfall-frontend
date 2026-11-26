@@ -1,4 +1,4 @@
-import { PAYMENT_TOKENS } from '../constants';
+import { MYSTERY_BOX_ITEM_TYPE, PAYMENT_TOKENS } from '../constants';
 import { DEMO_ENERGY_BY_ITEM, DEMO_GD_PRICES, getDemoState, updateDemoState } from './store';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -65,12 +65,26 @@ export async function demoBuyItem(itemTypeId, { setTxStatus, setBalanceError, no
     updateDemoState(() => ({ gdApproved: true }));
     setTxStatus('awaiting_wallet');
   }
-  await demoTx('Buy energy', [`${DEMO_ENERGY_BY_ITEM[itemTypeId]} energy`, `Pay ${gdPrice} G$`], () =>
-    setTxStatus('confirming')
+  const isBox = itemTypeId === MYSTERY_BOX_ITEM_TYPE;
+  await demoTx(
+    isBox ? 'Buy mystery box' : 'Buy energy',
+    [isBox ? '1 Mystery Box' : `${DEMO_ENERGY_BY_ITEM[itemTypeId]} energy`, `Pay ${gdPrice} G$`],
+    () => setTxStatus('confirming')
   );
   updateDemoState((st) => ({
-    energy: st.energy + DEMO_ENERGY_BY_ITEM[itemTypeId],
+    energy: st.energy + (DEMO_ENERGY_BY_ITEM[itemTypeId] ?? 0),
     balances: { ...st.balances, 4: st.balances[4] - price },
+    inventory: isBox
+      ? [
+          ...st.inventory,
+          {
+            item_id: `demo-box-bought-${Date.now()}`,
+            item_type: MYSTERY_BOX_ITEM_TYPE,
+            acquisition_type: 'buy_package',
+            acquisition_date: new Date().toISOString(),
+          },
+        ]
+      : st.inventory,
   }));
   return true;
 }

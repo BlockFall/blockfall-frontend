@@ -19,7 +19,9 @@ export const GD_TOKEN = PAYMENT_TOKENS[GD_TOKEN_ID];
 export const STABLE_TOKEN_IDS = [1, 2, 3];
 
 // Static G$ item prices ($1 = 10,000 G$), matching the on-chain prices.
-export const GD_ITEM_PRICES = { 1: 100, 2: 700, 3: 1500, 4: 2500, 5: 2000 };
+// Item type ids match the contract: 1-4 energy packages, 101 mystery box.
+export const GD_ITEM_PRICES = { 1: 100, 2: 700, 3: 1500, 4: 2500, 101: 2000 };
+export const MYSTERY_BOX_ITEM_TYPE = 101;
 
 // Fallbacks only — the live values come from GET /convert/config on the backend.
 export const DEFAULT_CONVERT_CONFIG = {

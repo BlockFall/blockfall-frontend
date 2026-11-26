@@ -29,6 +29,13 @@ function getItemTypeInfo(itemType) {
   return { name: `Item #${itemType}`, icon: '📦' };
 }
 
+const ACQUISITION_LABELS = {
+  purchase: 'Purchased',
+  buy_package: 'Purchased',
+  daily_check_in: 'Daily check-in',
+  mystery_box: 'Mystery box',
+};
+
 const PAYOUT_TYPE_LABELS = {
   daily_reward: { name: 'Daily Reward', icon: '🏆' },
   conversion: { name: 'Conversion', icon: '🔄' },
@@ -490,7 +497,7 @@ function InventoryCard({ item, onOpen, isOpening, onActivate, isActivating, disa
           {info.name}
         </div>
         <div style={{ fontSize: 11, color: COLORS.deepSpace, opacity: 0.55 }}>
-          {item.acquisition_type === 'purchase' ? 'Purchased' : item.acquisition_type}
+          {ACQUISITION_LABELS[item.acquisition_type] ?? item.acquisition_type}
           {item.acquisition_date && ` · ${new Date(item.acquisition_date).toLocaleDateString()}`}
         </div>
       </div>
