@@ -1,6 +1,7 @@
 import { useRef, useEffect, useState } from 'react';
 import { useAccount } from '../wallet';
 import Logo from '../components/Logo';
+import ExtraRewardsRibbon from '../components/ExtraRewardsRibbon';
 import AnimatedBlocks from '../components/AnimatedBlocks';
 import SignUpModal from '../components/SignUpModal';
 import { COLORS } from '../game/constants';
@@ -290,7 +291,18 @@ export default function HomeScreen({
 
       {/* Center content */}
       <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-        <div style={{ animation: 'logoFloat 3s ease-in-out infinite', marginBottom: 10 }}>
+        <div
+          style={{
+            animation: 'logoFloat 3s ease-in-out infinite',
+            marginBottom: 10,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+          }}
+        >
+          <div style={{ marginBottom: -18, position: 'relative', zIndex: 1 }}>
+            <ExtraRewardsRibbon />
+          </div>
           <Logo size="lg" />
         </div>
 
