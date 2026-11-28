@@ -12,6 +12,8 @@ import HelpGuideScreen from './screens/HelpGuideScreen';
 import ConvertScreen from './screens/ConvertScreen';
 import PrivacyPolicyScreen from './screens/PrivacyPolicyScreen';
 import TermsOfServiceScreen from './screens/TermsOfServiceScreen';
+import VoteScreen from './screens/VoteScreen';
+import { clearFaceVerificationReturn, readFaceVerificationReturn } from './goodid';
 import { useAudio } from './audio/useAudio';
 import { usePlayGame } from './hooks/usePlayGame';
 import { useAuth } from './hooks/useAuth';
@@ -27,7 +29,9 @@ import { DEMO_MODE } from './demo/config';
 import DemoOverlay from './demo/DemoOverlay';
 
 export default function App() {
-  const [screen, setScreen] = useState('home');
+  // GoodDollar face verification redirects back to the vote screen.
+  const [fvReturn, setFvReturn] = useState(readFaceVerificationReturn);
+  const [screen, setScreen] = useState(() => (fvReturn?.returned ? 'vote' : 'home'));
   const [gamePlayId, setGamePlayId] = useState(null);
   const [gameBoostMultiplier, setGameBoostMultiplier] = useState(100);
   const [showRejectedToast, setShowRejectedToast] = useState(false);
@@ -62,6 +66,10 @@ export default function App() {
   useEffect(() => () => {
     if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
   }, []);
+
+  useEffect(() => {
+    if (fvReturn?.returned) clearFaceVerificationReturn();
+  }, [fvReturn]);
 
   // Auto-connect if window.ethereum is present (MiniPay or any injected wallet)
   useEffect(() => {
@@ -287,6 +295,16 @@ export default function App() {
             refreshUser={refreshUser}
             onShowGuide={() => setIntroState('open')}
             onGoShop={() => setScreen('shop')}
+          />
+        )}
+        {screen === 'vote' && (
+          <VoteScreen
+            onGoHome={() => {
+              setFvReturn(null);
+              handleGoHome();
+            }}
+            address={address}
+            fvReturn={fvReturn}
           />
         )}
         {screen === 'privacy' && (

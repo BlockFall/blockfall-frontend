@@ -158,6 +158,7 @@ export default function HomeScreen({
           zIndex: 10,
           display: 'flex',
           flexDirection: 'column',
+          alignItems: 'flex-start',
           gap: 8,
         }}
       >
@@ -197,48 +198,75 @@ export default function HomeScreen({
             </span>
           </div>
         )}
+        {/* Energy and G$ share a row so the Vote and Earn button below
+            stays clear of the logo ribbon on phone screens. */}
         {isSignedIn && (
-          <div
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div
+              style={{
+                background: 'white',
+                borderRadius: 14,
+                padding: '8px 14px',
+                boxShadow: '0 4px 16px rgba(2,48,71,0.10)',
+                border: `2px solid ${noEnergy ? '#ef4444' : COLORS.amber}33`,
+                display: 'flex',
+                alignItems: 'center',
+                width: 'fit-content',
+                gap: 6,
+              }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill={noEnergy ? '#ef4444' : COLORS.amber}>
+                <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+              </svg>
+              <span
+                style={{
+                  fontSize: 14,
+                  fontWeight: 800,
+                  color: noEnergy ? '#ef4444' : COLORS.deepSpace,
+                  letterSpacing: 0.5,
+                }}
+              >
+                {energy}
+              </span>
+
+              <span
+                style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: noEnergy ? '#ef4444' : COLORS.deepSpace,
+                  opacity: 0.5,
+                }}
+              >
+                Energy
+              </span>
+            </div>
+            <GdBalancePill balance={gdBalance} onClick={() => onNavigate('convert')} />
+          </div>
+        )}
+        {isSignedIn && (
+          <button
+            onClick={() => onNavigate('vote')}
             style={{
-              background: 'white',
+              background: 'linear-gradient(135deg, #f97316, #fbbf24)',
+              color: 'white',
+              border: 'none',
               borderRadius: 14,
-              padding: '8px 14px',
-              boxShadow: '0 4px 16px rgba(2,48,71,0.10)',
-              border: `2px solid ${noEnergy ? '#ef4444' : COLORS.amber}33`,
+              padding: '8px 12px',
+              boxShadow: '0 4px 16px rgba(249,115,22,0.30)',
               display: 'flex',
               alignItems: 'center',
               width: 'fit-content',
               gap: 6,
+              cursor: 'pointer',
+              font: 'inherit',
+              fontSize: 13,
+              fontWeight: 800,
+              letterSpacing: 0.2,
             }}
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill={noEnergy ? '#ef4444' : COLORS.amber}>
-              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-            </svg>
-            <span
-              style={{
-                fontSize: 14,
-                fontWeight: 800,
-                color: noEnergy ? '#ef4444' : COLORS.deepSpace,
-                letterSpacing: 0.5,
-              }}
-            >
-              {energy}
-            </span>
-                        
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                color: noEnergy ? '#ef4444' : COLORS.deepSpace,
-                opacity: 0.5,
-              }}
-            >
-              Energy
-            </span>
-          </div>
-        )}
-        {isSignedIn && (
-          <GdBalancePill balance={gdBalance} onClick={() => onNavigate('convert')} />
+            <span aria-hidden="true" style={{ fontSize: 15, lineHeight: 1 }}>🗳️</span>
+            Vote and Earn
+          </button>
         )}
       </div>
 
