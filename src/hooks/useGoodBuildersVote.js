@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { usePublicClient, useSignMessage, useWriteContract } from 'wagmi';
+import { usePublicClient, useSignMessage } from 'wagmi';
 import { getAddress, zeroAddress } from 'viem';
 import flowCouncilAbi from '../abis/FlowCouncil.abi.js';
 import gdIdentityAbi from '../abis/GoodDollarIdentity.abi.js';
@@ -8,26 +8,33 @@ import {
   GOODBUILDERS_COUNCIL_ADDRESS,
   UBEGAMES_RECIPIENT_ADDRESS,
 } from '../constants.js';
-import { ATTRIBUTION_SUFFIX } from '../attribution.js';
 import { createFaceVerificationLink, getFaceVerificationReturnUrl } from '../goodid.js';
 import { isUserRejection } from '../gd.js';
 
 const isUbeGames = (addr) => addr.toLowerCase() === UBEGAMES_RECIPIENT_ADDRESS.toLowerCase();
 
+// The wallet's own error text, shown under our message so a failure inside
+// MiniPay can be read off the screen.
+function errorDetails(err) {
+  const parts = [...new Set([err?.shortMessage, err?.details].filter(Boolean))];
+  const text = parts.length ? parts.join(' | ') : String(err?.message ?? err);
+  return text.length > 300 ? `${text.slice(0, 300)}…` : text;
+}
+
 /**
  * On-chain state of the "Vote and Earn" steps for a wallet:
- * GoodDollar face verification → Flow State voter → votes for UbeGames.
+ * GoodDollar face verification → votes for UbeGames on Flow State.
+ * Voting itself happens on Flow State's page; this only reads the result.
  */
 export function useGoodBuildersVote(rawAddress) {
   // Checksummed so viem accepts any casing (e.g. the demo-mode address).
   const address = rawAddress ? getAddress(rawAddress.toLowerCase()) : undefined;
   const publicClient = usePublicClient();
   const { signMessageAsync } = useSignMessage();
-  const { writeContractAsync } = useWriteContract();
   const [status, setStatus] = useState(null);
   const [loadError, setLoadError] = useState(null);
-  const [action, setAction] = useState(null); // null | 'verifying' | 'voting' | 'confirming'
-  const [actionError, setActionError] = useState(null);
+  const [verifying, setVerifying] = useState(false);
+  const [actionError, setActionError] = useState(null); // { message, details? }
 
   const refresh = useCallback(async () => {
     if (!address || !publicClient) return null;
@@ -54,10 +61,12 @@ export function useGoodBuildersVote(rawAddress) {
       ]);
       const votingPower = voter[1];
       const used = votes.reduce((sum, v) => sum + v.amount, 0n);
+      const isVoter = votingPower > 0n;
       const next = {
-        isVerified: root !== zeroAddress,
-        isVoter: votingPower > 0n,
-        votingPower,
+        // Flow State also accepts some voters this Celo identity check misses
+        // (e.g. verified elsewhere), so a registered voter counts as verified.
+        isVerified: root !== zeroAddress || isVoter,
+        isVoter,
         ourVotes: votes.find((v) => isUbeGames(v.recipient))?.amount ?? 0n,
         availableVotes: votingPower > used ? votingPower - used : 0n,
       };
@@ -79,7 +88,7 @@ export function useGoodBuildersVote(rawAddress) {
   // GoodID redirects back to the vote screen when it is done.
   const startFaceVerification = useCallback(async () => {
     setActionError(null);
-    setAction('verifying');
+    setVerifying(true);
     try {
       const link = await createFaceVerificationLink({
         address,
@@ -89,41 +98,14 @@ export function useGoodBuildersVote(rawAddress) {
       window.location.href = link;
     } catch (err) {
       console.error('Face verification link failed', err);
-      setActionError(isUserRejection(err) ? 'You rejected the signature.' : 'Could not start face verification.');
-      setAction(null);
+      setActionError(
+        isUserRejection(err)
+          ? { message: 'You rejected the signature.' }
+          : { message: 'Could not start face verification.', details: errorDetails(err) }
+      );
+      setVerifying(false);
     }
   }, [address, signMessageAsync]);
 
-  // `extraVotes` are added on top of the votes UbeGames already has from this
-  // wallet; vote() takes the new total per recipient and leaves the others as is.
-  const voteForUbeGames = useCallback(
-    async (extraVotes) => {
-      if (!status) return false;
-      setActionError(null);
-      setAction('voting');
-      try {
-        const hash = await writeContractAsync({
-          address: GOODBUILDERS_COUNCIL_ADDRESS,
-          abi: flowCouncilAbi,
-          functionName: 'vote',
-          args: [[{ recipient: UBEGAMES_RECIPIENT_ADDRESS, amount: status.ourVotes + extraVotes }]],
-          dataSuffix: ATTRIBUTION_SUFFIX,
-        });
-        setAction('confirming');
-        const receipt = await publicClient.waitForTransactionReceipt({ hash, confirmations: 1 });
-        if (receipt.status === 'reverted') throw new Error('Vote transaction reverted');
-        await refresh();
-        return true;
-      } catch (err) {
-        console.error('Vote failed', err);
-        setActionError(isUserRejection(err) ? 'You rejected the transaction.' : 'Voting failed. Please try again.');
-        return false;
-      } finally {
-        setAction(null);
-      }
-    },
-    [status, writeContractAsync, publicClient, refresh]
-  );
-
-  return { status, loadError, action, actionError, refresh, startFaceVerification, voteForUbeGames };
+  return { status, loadError, verifying, actionError, refresh, startFaceVerification };
 }

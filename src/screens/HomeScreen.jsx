@@ -8,7 +8,8 @@ import { COLORS } from '../game/constants';
 import { multiplierLabel, msRemaining, formatCountdown } from '../boosters';
 import { GdBalancePill } from '../components/GdBadge';
 import { NOT_ENOUGH_GD } from '../hooks/usePlayGame';
-import { GD_ITEM_PRICES } from '../constants';
+import { GD_ITEM_PRICES, VOTING_PROMOTION_ENABLED } from '../constants';
+import { useGoodBuildersVote } from '../hooks/useGoodBuildersVote';
 
 const FLOAT_BUTTONS_ALWAYS = [
   {
@@ -107,6 +108,13 @@ export default function HomeScreen({
   const [size, setSize] = useState({ width: 600, height: 700 });
   const [showSignUpModal, setShowSignUpModal] = useState(false);
   const { address } = useAccount();
+  // Hidden once this wallet has voted for UbeGames, and until we know it hasn't.
+  // With the promotion off, no address means no chain reads either.
+  const { status: voteStatus, loadError: voteLoadError } = useGoodBuildersVote(
+    VOTING_PROMOTION_ENABLED ? address : undefined
+  );
+  const showVoteButton =
+    VOTING_PROMOTION_ENABLED && (voteStatus ? voteStatus.ourVotes === 0n : !!voteLoadError);
 
   useEffect(() => {
     function update() {
@@ -158,7 +166,6 @@ export default function HomeScreen({
           zIndex: 10,
           display: 'flex',
           flexDirection: 'column',
-          alignItems: 'flex-start',
           gap: 8,
         }}
       >
@@ -198,52 +205,50 @@ export default function HomeScreen({
             </span>
           </div>
         )}
-        {/* Energy and G$ share a row so the Vote and Earn button below
-            stays clear of the logo ribbon on phone screens. */}
         {isSignedIn && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <div
+          <div
+            style={{
+              background: 'white',
+              borderRadius: 14,
+              padding: '8px 14px',
+              boxShadow: '0 4px 16px rgba(2,48,71,0.10)',
+              border: `2px solid ${noEnergy ? '#ef4444' : COLORS.amber}33`,
+              display: 'flex',
+              alignItems: 'center',
+              width: 'fit-content',
+              gap: 6,
+            }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill={noEnergy ? '#ef4444' : COLORS.amber}>
+              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+            </svg>
+            <span
               style={{
-                background: 'white',
-                borderRadius: 14,
-                padding: '8px 14px',
-                boxShadow: '0 4px 16px rgba(2,48,71,0.10)',
-                border: `2px solid ${noEnergy ? '#ef4444' : COLORS.amber}33`,
-                display: 'flex',
-                alignItems: 'center',
-                width: 'fit-content',
-                gap: 6,
+                fontSize: 14,
+                fontWeight: 800,
+                color: noEnergy ? '#ef4444' : COLORS.deepSpace,
+                letterSpacing: 0.5,
               }}
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill={noEnergy ? '#ef4444' : COLORS.amber}>
-                <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-              </svg>
-              <span
-                style={{
-                  fontSize: 14,
-                  fontWeight: 800,
-                  color: noEnergy ? '#ef4444' : COLORS.deepSpace,
-                  letterSpacing: 0.5,
-                }}
-              >
-                {energy}
-              </span>
-
-              <span
-                style={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  color: noEnergy ? '#ef4444' : COLORS.deepSpace,
-                  opacity: 0.5,
-                }}
-              >
-                Energy
-              </span>
-            </div>
-            <GdBalancePill balance={gdBalance} onClick={() => onNavigate('convert')} />
+              {energy}
+            </span>
+                        
+            <span
+              style={{
+                fontSize: 12,
+                fontWeight: 600,
+                color: noEnergy ? '#ef4444' : COLORS.deepSpace,
+                opacity: 0.5,
+              }}
+            >
+              Energy
+            </span>
           </div>
         )}
         {isSignedIn && (
+          <GdBalancePill balance={gdBalance} onClick={() => onNavigate('convert')} />
+        )}
+        {isSignedIn && showVoteButton && (
           <button
             onClick={() => onNavigate('vote')}
             style={{

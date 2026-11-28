@@ -37,6 +37,8 @@ export const FEE_BUFFER_USD = 0.01;
 
 // "Vote and Earn": GoodBuilders Season 5 runs as a Flow State Flow Council on
 // Celo. Only GoodDollar face-verified wallets can become voters there.
+// Turns the whole promotion (home button and vote screen) on or off.
+export const VOTING_PROMOTION_ENABLED = false;
 export const GD_IDENTITY_ADDRESS = '0xC361A6E67822a0EDc17D899227dd9FC50BD62F42'; // GoodDollar IdentityV4 (proxy)
 export const GOODBUILDERS_COUNCIL_ADDRESS = '0x889e0aADaA3F8B28A794ef70dA147827C620a590';
 export const UBEGAMES_RECIPIENT_ADDRESS = '0xdDAbEBa1C309bF171Cd5E60E863CA14cf84bF2E0';

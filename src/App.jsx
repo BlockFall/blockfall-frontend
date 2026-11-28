@@ -14,6 +14,8 @@ import PrivacyPolicyScreen from './screens/PrivacyPolicyScreen';
 import TermsOfServiceScreen from './screens/TermsOfServiceScreen';
 import VoteScreen from './screens/VoteScreen';
 import { clearFaceVerificationReturn, readFaceVerificationReturn } from './goodid';
+import { clearCouncilReturn, readCouncilReturn } from './flowState';
+import { VOTING_PROMOTION_ENABLED } from './constants';
 import { useAudio } from './audio/useAudio';
 import { usePlayGame } from './hooks/usePlayGame';
 import { useAuth } from './hooks/useAuth';
@@ -29,9 +31,13 @@ import { DEMO_MODE } from './demo/config';
 import DemoOverlay from './demo/DemoOverlay';
 
 export default function App() {
-  // GoodDollar face verification redirects back to the vote screen.
-  const [fvReturn, setFvReturn] = useState(readFaceVerificationReturn);
-  const [screen, setScreen] = useState(() => (fvReturn?.returned ? 'vote' : 'home'));
+  // Coming back from GoodDollar's face scan or Flow State's voting page
+  // reopens the vote screen: 'goodid' | 'flowstate' | null.
+  const [voteReturn, setVoteReturn] = useState(() => {
+    if (!VOTING_PROMOTION_ENABLED) return null;
+    return readFaceVerificationReturn().returned ? 'goodid' : readCouncilReturn() ? 'flowstate' : null;
+  });
+  const [screen, setScreen] = useState(() => (voteReturn ? 'vote' : 'home'));
   const [gamePlayId, setGamePlayId] = useState(null);
   const [gameBoostMultiplier, setGameBoostMultiplier] = useState(100);
   const [showRejectedToast, setShowRejectedToast] = useState(false);
@@ -68,8 +74,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (fvReturn?.returned) clearFaceVerificationReturn();
-  }, [fvReturn]);
+    if (voteReturn === 'goodid') clearFaceVerificationReturn();
+    if (voteReturn === 'flowstate') clearCouncilReturn();
+  }, [voteReturn]);
 
   // Auto-connect if window.ethereum is present (MiniPay or any injected wallet)
   useEffect(() => {
@@ -300,11 +307,11 @@ export default function App() {
         {screen === 'vote' && (
           <VoteScreen
             onGoHome={() => {
-              setFvReturn(null);
+              setVoteReturn(null);
               handleGoHome();
             }}
             address={address}
-            fvReturn={fvReturn}
+            returnedFrom={voteReturn}
           />
         )}
         {screen === 'privacy' && (

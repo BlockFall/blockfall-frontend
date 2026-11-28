@@ -2,49 +2,53 @@ import { useEffect, useState } from 'react';
 import { COLORS } from '../game/constants';
 import BackButton from '../components/BackButton';
 import { useGoodBuildersVote } from '../hooks/useGoodBuildersVote';
-import { GOODBUILDERS_COUNCIL_URL } from '../constants';
+import { clearCouncilReturn, openCouncilPage, readCouncilReturn } from '../flowState';
 
-// After GoodID redirects back, the whitelist can take a moment to land on-chain.
-const VERIFY_POLL_MS = 5000;
-const VERIFY_POLL_TRIES = 12;
+// After coming back, the new whitelist entry or vote can take a moment to show.
+const POLL_MS = 5000;
+const POLL_TRIES = 12;
 
-// Inside MiniPay the wallet only exists in this webview, so Flow State has to
-// open here too; elsewhere a new tab keeps the game open.
-function openCouncilPage() {
-  if (window.ethereum?.isMiniPay) {
-    window.location.href = GOODBUILDERS_COUNCIL_URL;
-  } else {
-    window.open(GOODBUILDERS_COUNCIL_URL, '_blank', 'noopener');
-  }
-}
+export default function VoteScreen({ onGoHome, address, returnedFrom: initialReturn }) {
+  const { status, loadError, verifying, actionError, refresh, startFaceVerification } = useGoodBuildersVote(address);
+  const [returnedFrom, setReturnedFrom] = useState(initialReturn); // 'goodid' | 'flowstate' | null
+  const [pollsLeft, setPollsLeft] = useState(initialReturn ? POLL_TRIES : 0);
 
-export default function VoteScreen({ onGoHome, address, fvReturn }) {
-  const { status, loadError, action, actionError, refresh, startFaceVerification, voteForUbeGames } =
-    useGoodBuildersVote(address);
-  const [pollsLeft, setPollsLeft] = useState(fvReturn?.returned ? VERIFY_POLL_TRIES : 0);
+  const verified = !!status?.isVerified;
+  const voted = (status?.ourVotes ?? 0n) > 0n;
 
-  // Poll for the whitelist after returning from GoodID.
-  const waitingForVerification = pollsLeft > 0 && status && !status.isVerified;
+  // Poll until the verification or vote we came back for shows up on-chain.
+  const lookingFor = returnedFrom === 'goodid' ? !verified : returnedFrom === 'flowstate' ? !voted : false;
+  const polling = pollsLeft > 0 && !!status && lookingFor;
   useEffect(() => {
-    if (!waitingForVerification) return;
+    if (!polling) return;
     const t = setTimeout(() => {
       refresh();
       setPollsLeft((n) => n - 1);
-    }, VERIFY_POLL_MS);
+    }, POLL_MS);
     return () => clearTimeout(t);
-  }, [waitingForVerification, pollsLeft, refresh]);
+  }, [polling, pollsLeft, refresh]);
 
-  // Coming back from the Flow State tab: pick up the new voter status.
+  // Back on this page without a reload (another tab, or the browser restored
+  // it from cache): read the status again, and poll if we sent them to vote.
   useEffect(() => {
-    const onVisible = () => document.visibilityState === 'visible' && refresh();
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    const onBack = () => {
+      if (document.visibilityState !== 'visible') return;
+      refresh();
+      if (readCouncilReturn()) {
+        clearCouncilReturn();
+        setReturnedFrom('flowstate');
+        setPollsLeft(POLL_TRIES);
+      }
+    };
+    document.addEventListener('visibilitychange', onBack);
+    window.addEventListener('pageshow', onBack);
+    return () => {
+      document.removeEventListener('visibilitychange', onBack);
+      window.removeEventListener('pageshow', onBack);
+    };
   }, [refresh]);
 
-  const busy = action !== null;
-  const verified = !!status?.isVerified;
-  const voter = !!status?.isVoter;
-  const voted = (status?.ourVotes ?? 0n) > 0n;
+  const checkedWithoutResult = pollsLeft === 0 && lookingFor;
 
   return (
     <div
@@ -95,7 +99,11 @@ export default function VoteScreen({ onGoHome, address, fvReturn }) {
             {loadError}
           </Notice>
         )}
-        {actionError && <Notice tone="error">{actionError}</Notice>}
+        {actionError && (
+          <Notice tone="error" details={actionError.details}>
+            {actionError.message}
+          </Notice>
+        )}
 
         {address && !status && !loadError && <Notice tone="info">Loading your voting status…</Notice>}
 
@@ -109,15 +117,15 @@ export default function VoteScreen({ onGoHome, address, fvReturn }) {
               description="A one-time face scan by GoodDollar proves you are a real, unique person."
             >
               {!verified &&
-                (waitingForVerification ? (
+                (polling ? (
                   <Hint>Checking your verification… this can take a minute.</Hint>
                 ) : (
                   <>
-                    {fvReturn?.returned && (
+                    {returnedFrom === 'goodid' && checkedWithoutResult && (
                       <Hint>We couldn&apos;t confirm your verification yet. Try again if you didn&apos;t finish the scan.</Hint>
                     )}
-                    <PrimaryButton onClick={startFaceVerification} disabled={busy}>
-                      {action === 'verifying' ? 'Check your wallet…' : 'Verify my face'}
+                    <PrimaryButton onClick={startFaceVerification} disabled={verifying}>
+                      {verifying ? 'Check your wallet…' : 'Verify my face'}
                     </PrimaryButton>
                   </>
                 ))}
@@ -125,51 +133,68 @@ export default function VoteScreen({ onGoHome, address, fvReturn }) {
 
             <StepCard
               number={2}
-              title="Become a voter"
-              done={voter}
-              doneText={`${status.votingPower.toString()} votes`}
+              title="Vote for UbeGames on GoodBuilders"
+              done={voted}
+              doneText={`${status.ourVotes.toString()} ${status.ourVotes === 1n ? 'vote' : 'votes'}`}
               locked={!verified}
               description={
-                <>
-                  Open the GoodBuilders page, connect this wallet and tap <b>Check Voter Eligibility</b>. Then come
-                  back here.
-                </>
+                voted
+                  ? 'Thank you for supporting UbeGames! 💙'
+                  : 'Voting happens on the GoodBuilders page on Flow State. Here is how:'
               }
             >
-              {verified && !voter && (
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <PrimaryButton onClick={openCouncilPage} disabled={busy}>
-                    Open GoodBuilders page
-                  </PrimaryButton>
-                  <SecondaryButton onClick={refresh} disabled={busy}>
-                    Refresh
-                  </SecondaryButton>
-                </div>
+              {verified && !voted && (
+                <>
+                  <ol
+                    style={{
+                      margin: 0,
+                      paddingLeft: 18,
+                      fontSize: 12.5,
+                      lineHeight: 1.6,
+                      color: COLORS.deepSpace,
+                    }}
+                  >
+                    <li>
+                      Tap <b>Go to GoodBuilders</b> and connect this wallet.
+                    </li>
+                    <li>
+                      Tap <b>Check Voter Eligibility</b>.
+                    </li>
+                    <li>
+                      Find <b>UbeGames</b> in the list (projects are shuffled) and tap <b>Add to Ballot</b>.
+                    </li>
+                    <li>
+                      Choose your votes, tap <b>Submit</b> and confirm in your wallet.
+                    </li>
+                    <li>Come back to BlockFall. We&apos;ll check your vote automatically.</li>
+                  </ol>
+                  {status.isVoter && status.availableVotes === 0n && (
+                    <Hint>
+                      You&apos;ve given all your votes to other projects. On the ballot, lower another project&apos;s
+                      votes to free some for UbeGames.
+                    </Hint>
+                  )}
+                  {polling ? (
+                    <Hint>Checking your vote…</Hint>
+                  ) : (
+                    returnedFrom === 'flowstate' &&
+                    checkedWithoutResult && (
+                      <Hint>
+                        We couldn&apos;t find a vote for UbeGames from this wallet yet. If you just voted, tap Check my
+                        vote in a moment.
+                      </Hint>
+                    )
+                  )}
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <PrimaryButton onClick={openCouncilPage}>Go to GoodBuilders</PrimaryButton>
+                    <SecondaryButton onClick={refresh}>Check my vote</SecondaryButton>
+                  </div>
+                </>
               )}
             </StepCard>
 
             <StepCard
               number={3}
-              title="Vote for UbeGames"
-              done={voted}
-              doneText={`${status.ourVotes.toString()} votes`}
-              locked={!voter}
-              description={voted ? 'Thank you for supporting UbeGames! 💙' : 'Give some or all of your votes to UbeGames.'}
-            >
-              {voter && (
-                <VoteControls
-                  key={status.availableVotes.toString()}
-                  available={Number(status.availableVotes)}
-                  voted={voted}
-                  busy={busy}
-                  action={action}
-                  onVote={(n) => voteForUbeGames(BigInt(n))}
-                />
-              )}
-            </StepCard>
-
-            <StepCard
-              number={4}
               title="Get your Mystery Box"
               locked={!voted}
               description="Every player who votes for UbeGames gets a free Mystery Box."
@@ -191,55 +216,6 @@ export default function VoteScreen({ onGoHome, address, fvReturn }) {
           </>
         )}
       </div>
-    </div>
-  );
-}
-
-function VoteControls({ available, voted, busy, action, onVote }) {
-  const [amount, setAmount] = useState(available);
-
-  if (available === 0) {
-    return voted ? null : (
-      <Hint>
-        You have given all your votes to other projects. To support UbeGames, move some votes on the GoodBuilders
-        page.{' '}
-        <button onClick={openCouncilPage} style={linkButtonStyle}>
-          Open page
-        </button>
-      </Hint>
-    );
-  }
-
-  const label =
-    action === 'voting' ? 'Check your wallet…' : action === 'confirming' ? 'Confirming…' : voted ? `Add ${amount} more` : `Vote ${amount}`;
-
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          background: COLORS.skyBlue + '26',
-          borderRadius: 12,
-          padding: 4,
-        }}
-      >
-        <StepperButton onClick={() => setAmount((a) => Math.max(1, a - 1))} disabled={busy || amount <= 1}>
-          −
-        </StepperButton>
-        <span style={{ minWidth: 34, textAlign: 'center', fontSize: 16, fontWeight: 900, color: COLORS.deepSpace }}>
-          {amount}
-        </span>
-        <StepperButton onClick={() => setAmount((a) => Math.min(available, a + 1))} disabled={busy || amount >= available}>
-          +
-        </StepperButton>
-      </div>
-      <PrimaryButton onClick={() => onVote(amount)} disabled={busy}>
-        {label}
-      </PrimaryButton>
-      <span style={{ fontSize: 11, color: COLORS.deepSpace, opacity: 0.55, fontWeight: 600 }}>
-        {available} {available === 1 ? 'vote' : 'votes'} left
-      </span>
     </div>
   );
 }
@@ -343,33 +319,11 @@ function SecondaryButton({ children, ...props }) {
   );
 }
 
-function StepperButton({ children, ...props }) {
-  return (
-    <button
-      {...props}
-      style={{
-        width: 32,
-        height: 32,
-        borderRadius: 9,
-        border: 'none',
-        background: 'white',
-        color: COLORS.deepSpace,
-        fontSize: 18,
-        fontWeight: 900,
-        cursor: props.disabled ? 'default' : 'pointer',
-        opacity: props.disabled ? 0.4 : 1,
-      }}
-    >
-      {children}
-    </button>
-  );
-}
-
 function Hint({ children }) {
   return <div style={{ fontSize: 12, lineHeight: 1.5, color: '#92400e', fontWeight: 600 }}>{children}</div>;
 }
 
-function Notice({ tone, children, action }) {
+function Notice({ tone, children, details, action }) {
   const palette =
     tone === 'error'
       ? { bg: '#fee2e2', border: '#fca5a5', color: '#991b1b' }
@@ -389,7 +343,14 @@ function Notice({ tone, children, action }) {
         gap: 8,
       }}
     >
-      <span style={{ flex: 1 }}>{children}</span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        {children}
+        {details && (
+          <div style={{ marginTop: 4, fontSize: 10.5, fontWeight: 500, opacity: 0.8, wordBreak: 'break-word' }}>
+            {details}
+          </div>
+        )}
+      </div>
       {action && (
         <button onClick={action.onClick} style={{ ...linkButtonStyle, color: palette.color }}>
           {action.label}

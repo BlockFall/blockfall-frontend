@@ -1,13 +1,5 @@
-// Subset of Flow State's FlowCouncil (GoodBuilders voting) used by the game.
-const voteTuple = {
-  name: '',
-  type: 'tuple[]',
-  components: [
-    { name: 'recipient', type: 'address' },
-    { name: 'amount', type: 'uint96' },
-  ],
-};
-
+// Subset of Flow State's FlowCouncil (GoodBuilders voting) read by the game.
+// Votes are cast on Flow State's own page.
 export default [
   {
     type: 'function',
@@ -24,13 +16,15 @@ export default [
     name: 'getVotes',
     stateMutability: 'view',
     inputs: [{ name: '_account', type: 'address' }],
-    outputs: [voteTuple],
-  },
-  {
-    type: 'function',
-    name: 'vote',
-    stateMutability: 'nonpayable',
-    inputs: [{ ...voteTuple, name: '_votes' }],
-    outputs: [],
+    outputs: [
+      {
+        name: '',
+        type: 'tuple[]',
+        components: [
+          { name: 'recipient', type: 'address' },
+          { name: 'amount', type: 'uint96' },
+        ],
+      },
+    ],
   },
 ];
