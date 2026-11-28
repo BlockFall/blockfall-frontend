@@ -3,7 +3,7 @@ import { parseUnits } from 'viem';
 import { COLORS } from '../game/constants';
 import BackButton from '../components/BackButton';
 import { GdIcon } from '../components/GdBadge';
-import { GD_TOKEN_ID, PAYMENT_TOKENS, STABLE_TOKEN_IDS } from '../constants';
+import { CONVERSION_PACKS, GD_TOKEN_ID, PAYMENT_TOKENS, STABLE_TOKEN_IDS } from '../constants';
 import { useTokenBalances } from '../hooks/useTokenBalances';
 import { useConvert, useConvertConfig } from '../hooks/useConvert';
 import { depositTypeFor, quoteConversion } from '../convert';
@@ -24,13 +24,30 @@ const STEP_LABELS = {
 
 const fmtNum = (n) => Number(n).toLocaleString('en-US');
 
+// Pack selected by default for each direction.
+const DEFAULT_PACK = { buy: 404, sell: 418 }; // $0.10, 10,000 G$
+
+// Option text in the amount select: "0.10" for stablecoins, "10,000" for G$.
+function packLabel(direction, pack) {
+  return direction === 'buy' ? pack.amount : fmtNum(pack.amount);
+}
+
+// Whether `balance` (smallest unit, null = unknown) covers a pack in `tokenId`.
+// Stablecoins keep ~$0.01 for the network fee.
+function canAffordPack(pack, tokenId, balance) {
+  if (balance == null) return true;
+  const token = PAYMENT_TOKENS[tokenId];
+  const fee = tokenId === GD_TOKEN_ID ? 0n : parseUnits('0.01', token.decimals);
+  return balance >= parseUnits(pack.amount, token.decimals) + fee;
+}
+
 export default function ConvertScreen({ onGoHome, user, refreshUser, onShowGuide, onGoShop }) {
   const config = useConvertConfig();
   const { balances, refetch } = useTokenBalances();
   const { step, error, payout, depositSent, deposit, claim, reset, clearError } = useConvert();
   const [direction, setDirection] = useState('buy'); // 'buy' = stablecoin → G$, 'sell' = G$ → stablecoin
   const [stableId, setStableId] = useState(null);
-  const [amount, setAmount] = useState('1');
+  const [packId, setPackId] = useState(DEFAULT_PACK.buy);
   const [modal, setModal] = useState(null); // { title, fromText, toText, direction }
 
   // Default stablecoin: the one with the highest balance.
@@ -53,11 +70,16 @@ export default function ConvertScreen({ onGoHome, user, refreshUser, onShowGuide
   const from = PAYMENT_TOKENS[fromId];
   const to = PAYMENT_TOKENS[toId];
 
+  // Conversions are paid by buying a fixed-price pack (MiniPay allows buy()).
+  const packs = CONVERSION_PACKS[direction];
+  const pack = packs.find((p) => p.itemId === packId) ?? packs[0];
+  const amount = pack.amount;
+  const canAfford = (p) => canAffordPack(p, fromId, balances[fromId]);
+
   const quote = /^\d+(\.\d{1,6})?$/.test(amount) ? quoteConversion(direction, sid, amount, config.rates) : null;
 
   const amountError = useMemo(() => {
-    if (!amount) return 'Enter an amount';
-    if (!quote) return 'Enter a valid amount (up to 6 decimals)';
+    if (!quote) return 'Pick an amount';
     // No minimum, but both sides must be greater than 0.
     if (Number(amount) === 0 || quote.payout === 0n) return 'Amount is too small';
     if (quote.usd > Number(config.max_usd)) return `Maximum is $${config.max_usd}`;
@@ -69,27 +91,8 @@ export default function ConvertScreen({ onGoHome, user, refreshUser, onShowGuide
 
   function switchDirection(next) {
     if (busy || next === direction) return;
-    // Keep roughly the same value when flipping.
-    if (quote && !amountError) {
-      const out = Number(quote.payout) / 10 ** to.decimals;
-      setAmount(String(next === 'sell' ? Math.round(out) : Math.floor(out * 100) / 100));
-    }
     setDirection(next);
-    clearError();
-  }
-
-  function handleMax() {
-    const bal = balances[fromId];
-    if (bal == null) return;
-    let usable = bal;
-    if (fromId !== GD_TOKEN_ID) {
-      const fee = parseUnits('0.01', from.decimals);
-      usable = bal > fee ? bal - fee : 0n;
-    }
-    const maxUsd = Number(config.max_usd);
-    const cap = direction === 'buy' ? maxUsd : maxUsd * Number(config.rates.sell);
-    const value = Math.min(Number(usable) / 10 ** from.decimals, cap);
-    setAmount(String(direction === 'buy' ? Math.floor(value * 100) / 100 : Math.floor(value)));
+    setPackId(DEFAULT_PACK[next]);
     clearError();
   }
 
@@ -101,7 +104,7 @@ export default function ConvertScreen({ onGoHome, user, refreshUser, onShowGuide
       fromText: `${fmtNum(amount)} ${from.symbol}`,
       toText: `${formatToken(quote.payout, to.decimals, { maxDecimals: direction === 'buy' ? 0 : 4 })} ${to.symbol}`,
     });
-    await deposit(depositTypeFor(direction, sid), amount);
+    await deposit(depositTypeFor(direction, sid), amount, pack.itemId);
     refetch();
     refreshUser?.();
   }
@@ -222,25 +225,30 @@ export default function ConvertScreen({ onGoHome, user, refreshUser, onShowGuide
             ))}
           </div>
 
-          {/* From */}
+          {/* From: the amount is one of the fixed conversion packs */}
           <TokenBox
             label="From"
             tokenId={fromId}
             stableId={sid}
             onSelectStable={direction === 'buy' ? setStableId : null}
             balance={balances[fromId]}
-            onMax={handleMax}
           >
-            <input
-              inputMode="decimal"
+            <select
               aria-label={`Amount in ${from.symbol}`}
-              value={amount}
+              value={pack.itemId}
+              disabled={busy}
               onChange={(e) => {
-                setAmount(e.target.value.replace(',', '.').replace(/[^\d.]/g, ''));
+                setPackId(Number(e.target.value));
                 clearError();
               }}
-              style={amountInput}
-            />
+              style={amountSelect}
+            >
+              {packs.map((p) => (
+                <option key={p.itemId} value={p.itemId}>
+                  {packLabel(direction, p)}
+                </option>
+              ))}
+            </select>
           </TokenBox>
 
           {/* Flip */}
@@ -279,14 +287,21 @@ export default function ConvertScreen({ onGoHome, user, refreshUser, onShowGuide
 
           <div style={{ fontSize: 12, color: '#64748b', marginTop: 10 }}>Rate: {rateText}</div>
 
-          {amountError && amount && (
+          {amountError ? (
             <div style={errorBox}>{amountError}</div>
+          ) : (
+            !canAfford(pack) && (
+              <div style={errorBox}>
+                Not enough {from.symbol} for this amount
+                {fromId === GD_TOKEN_ID ? '' : ' (keep about $0.01 extra for the network fee)'}.
+              </div>
+            )
           )}
 
           <button
             onClick={handleConvert}
-            disabled={busy || !!amountError}
-            style={{ ...primaryBtn, marginTop: 14, ...(busy || amountError ? disabledBtn : {}) }}
+            disabled={busy || !!amountError || !canAfford(pack)}
+            style={{ ...primaryBtn, marginTop: 14, ...(busy || amountError || !canAfford(pack) ? disabledBtn : {}) }}
           >
             Convert {from.symbol} → {to.symbol}
           </button>
@@ -554,6 +569,24 @@ const card = {
   background: 'white',
   borderRadius: 18,
   boxShadow: '0 4px 16px rgba(2,48,71,0.07)',
+};
+
+// Native select styled like the amount text, with a chevron.
+const amountSelect = {
+  flex: 1,
+  minWidth: 0,
+  maxWidth: 160,
+  appearance: 'none',
+  WebkitAppearance: 'none',
+  border: '1.5px solid #e2e8f0',
+  borderRadius: 10,
+  background: `white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23023047' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 10px center`,
+  fontSize: 20,
+  fontWeight: 900,
+  color: COLORS.deepSpace,
+  padding: '4px 30px 4px 10px',
+  fontFamily: 'inherit',
+  cursor: 'pointer',
 };
 
 const amountInput = {

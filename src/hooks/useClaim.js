@@ -76,6 +76,7 @@ export function useClaim() {
       setTxStatus('success');
       return true;
     } catch (err) {
+      if (!isUserRejection(err)) console.error('Claim error', err);
       setTxStatus(isUserRejection(err) ? 'rejected' : 'error');
       return false;
     } finally {

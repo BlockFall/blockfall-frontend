@@ -23,6 +23,43 @@ export const STABLE_TOKEN_IDS = [1, 2, 3];
 export const GD_ITEM_PRICES = { 1: 100, 2: 700, 3: 1500, 4: 2500, 101: 2000 };
 export const MYSTERY_BOX_ITEM_TYPE = 101;
 
+// One-time token allowance for the game contract, so later buys (energy,
+// conversion packs) need a single wallet confirmation. Human amounts per
+// token id: 100 USDT/USDC/USDm, 1,000,000 G$ (~$110).
+export const APPROVAL_AMOUNTS = { 1: '100', 2: '100', 3: '100', 4: '1000000' };
+
+// Conversion packs: fixed-price contract items bought with buy() to pay a
+// conversion (MiniPay blocks deposit() but allows buy()).
+// Same ids/amounts as CONVERSION_PACKS in the backend and setup-game.ts.
+//   buy:  Buy G$, priced in the chosen stablecoin (amount in USD)
+//   sell: Sell G$, priced in G$ (amount in G$)
+export const CONVERSION_PACKS = {
+  buy: [
+    { itemId: 401, amount: '0.01' },
+    { itemId: 402, amount: '0.03' },
+    { itemId: 403, amount: '0.05' },
+    { itemId: 404, amount: '0.10' },
+    { itemId: 405, amount: '0.20' },
+    { itemId: 406, amount: '0.25' },
+    { itemId: 407, amount: '0.50' },
+    { itemId: 408, amount: '1' },
+    { itemId: 409, amount: '2' },
+    { itemId: 410, amount: '5' },
+  ],
+  sell: [
+    { itemId: 411, amount: '50' },
+    { itemId: 412, amount: '100' },
+    { itemId: 413, amount: '250' },
+    { itemId: 414, amount: '500' },
+    { itemId: 415, amount: '1000' },
+    { itemId: 416, amount: '2500' },
+    { itemId: 417, amount: '5000' },
+    { itemId: 418, amount: '10000' },
+    { itemId: 419, amount: '25000' },
+    { itemId: 420, amount: '50000' },
+  ],
+};
+
 // Fallbacks only — the live values come from GET /convert/config on the backend.
 export const DEFAULT_CONVERT_CONFIG = {
   // G$ per 1 USD: item prices, buying G$ (stablecoin → G$), selling G$ (G$ → stablecoin)

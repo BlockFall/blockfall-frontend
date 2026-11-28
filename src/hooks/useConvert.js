@@ -5,9 +5,10 @@ import { useAccount } from '../wallet';
 import { DEMO_MODE } from '../demo/config';
 import { getDemoState } from '../demo/store';
 import { demoDeposit } from '../demo/chain';
-import erc20Abi from '../abis/erc20.abi.js';
 import blockFallAbi from '../abis/BlockFallGame.abi.js';
+import erc20Abi from '../abis/erc20.abi.js';
 import {
+  APPROVAL_AMOUNTS,
   BLOCKFALL_GAME_ADDRESS,
   DEFAULT_CONVERT_CONFIG,
   FEE_BUFFER_USD,
@@ -23,7 +24,9 @@ import { executeClaim } from './useClaim.js';
 
 /**
  * Stablecoin ⇄ G$ conversion: two on-chain transactions.
- *   Step 1 (deposit): backend signs deposit params, user deposits the "from" token.
+ *   Step 1 (deposit): backend creates a deposit request, user buys the matching
+ *                     conversion pack (CONVERSION_PACKS) with the "from" token.
+ *                     MiniPay allows buy() but blocks deposit().
  *   Step 2 (claim):   backend verifies the deposit and signs a claim for the "to" token.
  *
  * step: 'idle'
@@ -66,9 +69,9 @@ export function useConvert() {
 
   /**
    * Step 1. `depositType` e.g. 'usdt_to_gd' or 'gd_to_usdt'; `amountHuman` is
-   * in the "from" token.
+   * in the "from" token and must be the price of conversion pack `packItemId`.
    */
-  async function deposit(depositType, amountHuman) {
+  async function deposit(depositType, amountHuman, packItemId) {
     setError(null);
     setPayout(null);
     setDepositSent(false);
@@ -105,6 +108,21 @@ export function useConvert() {
         return false;
       }
 
+      // The pack's on-chain price must be exactly the amount being converted.
+      if (!DEMO_MODE) {
+        const price = await publicClient.readContract({
+          address: BLOCKFALL_GAME_ADDRESS,
+          abi: blockFallAbi,
+          functionName: 'priceByItem',
+          args: [BigInt(packItemId), token.address],
+        });
+        if (price !== amount) {
+          const err = new Error(`Pack ${packItemId} price for ${token.symbol} is ${price}, expected ${amount}`);
+          err.userMessage = 'This amount is not available yet. Please pick another one.';
+          throw err;
+        }
+      }
+
       // 1. Signed deposit request from the backend (valid for 5 minutes)
       const requestQuote = async () => {
         const res = await authedApi.convert.request.$post({
@@ -120,8 +138,8 @@ export function useConvert() {
       };
       let quote = await requestQuote();
 
-      // Never send a deposit with an expired request (e.g. the user took a
-      // while to approve): fetch a fresh one right before the deposit tx.
+      // Never send a deposit with an expired request: fetch a fresh one right
+      // before the buy if this one is about to run out.
       const freshQuote = async () => {
         if (Date.parse(quote.expires_at) - Date.now() < QUOTE_SAFETY_MS) {
           quote = await requestQuote();
@@ -129,20 +147,21 @@ export function useConvert() {
         return quote;
       };
 
-      const depositHash = DEMO_MODE
-        ? await demoDeposit(fromId, quote, freshQuote, setStep)
-        : await depositOnChain(quote, freshQuote);
+      const { hash, actionId } = DEMO_MODE
+        ? await demoDeposit(fromId, freshQuote, setStep, packItemId)
+        : await depositOnChain(freshQuote);
 
-      // 4. Backend verifies the deposit and returns the signed claim
+      // 3. Backend verifies the pack purchase and returns the signed claim
       setDepositSent(true);
       setStep('processing');
-      const signedPayout = await submitDeposit(authedApi, depositHash);
+      const signedPayout = await submitDeposit(authedApi, hash, actionId);
       setPayout(signedPayout);
       setStep('claim_ready');
       return true;
     } catch (err) {
       setStep('idle');
       if (err?.depositSubmitted) {
+        console.error('Deposit submit failed', err);
         setError('Your deposit went through. It will appear under "Ready to claim" in a minute or two.');
       } else {
         fail(err, 'The deposit failed. Please try again.');
@@ -150,9 +169,10 @@ export function useConvert() {
       return false;
     }
 
-    async function depositOnChain(initialQuote, freshQuote) {
-      const amount = BigInt(initialQuote.amount);
-      // 2. Approve the "from" token if needed (exact amount)
+    // 2. Approve (if needed) and buy(packItemId, token): the pack's price is the
+    // deposit; the backend matches the ItemBought event to the request (action_id).
+    async function depositOnChain(freshQuote) {
+      const amount = BigInt((await freshQuote()).amount);
       const allowance = await publicClient.readContract({
         address: token.address,
         abi: erc20Abi,
@@ -160,32 +180,34 @@ export function useConvert() {
         args: [address, BLOCKFALL_GAME_ADDRESS],
       });
       if (allowance < amount) {
+        // Approve a large amount once (APPROVAL_AMOUNTS) so later conversions
+        // and purchases skip this step.
         setStep('approving');
+        const big = parseUnits(APPROVAL_AMOUNTS[fromId], token.decimals);
         const approveHash = await writeContractAsync({
           address: token.address,
           abi: erc20Abi,
           functionName: 'approve',
-          args: [BLOCKFALL_GAME_ADDRESS, amount],
+          args: [BLOCKFALL_GAME_ADDRESS, amount > big ? amount : big],
           dataSuffix: ATTRIBUTION_SUFFIX,
         });
         const approveReceipt = await publicClient.waitForTransactionReceipt({ hash: approveHash, confirmations: 1 });
         if (approveReceipt.status === 'reverted') throw new Error('Approve transaction reverted');
       }
 
-      // 3. deposit(actionId, token, amount, signature)
       setStep('depositing');
-      const quote = await freshQuote();
-      const depositHash = await writeContractAsync({
+      const fresh = await freshQuote();
+      const hash = await writeContractAsync({
         address: BLOCKFALL_GAME_ADDRESS,
         abi: blockFallAbi,
-        functionName: 'deposit',
-        args: [BigInt(quote.action_id), token.address, BigInt(quote.amount), quote.signature],
+        functionName: 'buy',
+        args: [BigInt(packItemId), token.address],
         dataSuffix: ATTRIBUTION_SUFFIX,
       });
       setStep('confirming_deposit');
-      const receipt = await publicClient.waitForTransactionReceipt({ hash: depositHash, confirmations: 1 });
-      if (receipt.status === 'reverted') throw new Error('Deposit transaction reverted');
-      return depositHash;
+      const receipt = await publicClient.waitForTransactionReceipt({ hash, confirmations: 1 });
+      if (receipt.status === 'reverted') throw new Error('Buy transaction reverted');
+      return { hash, actionId: fresh.action_id };
     }
   }
 
@@ -222,21 +244,25 @@ export function useConvert() {
 }
 
 // Retries /convert/submit a few times: RPC nodes can lag a block behind.
-async function submitDeposit(authedApi, txHash) {
+async function submitDeposit(authedApi, txHash, actionId) {
+  let lastError = null;
   for (let attempt = 1; attempt <= 4; attempt++) {
     try {
-      const res = await authedApi.convert.submit.$post({ json: { tx_hash: txHash } });
+      const res = await authedApi.convert.submit.$post({ json: { tx_hash: txHash, action_id: actionId } });
       if (res.ok) {
         const data = await res.json();
         return data.payout;
       }
+      const body = await res.json().catch(() => null);
+      lastError = `HTTP ${res.status}: ${body?.error ?? res.statusText}`;
       if (res.status >= 400 && res.status < 500 && res.status !== 404) break;
     } catch (err) {
       console.error('convert submit failed', err);
+      lastError = err?.message ?? String(err);
     }
     await new Promise((r) => setTimeout(r, 1500 * attempt));
   }
-  const err = new Error('Deposit submission failed');
+  const err = new Error(`Deposit submission failed (tx ${txHash}). Last error: ${lastError}`);
   err.depositSubmitted = true;
   throw err;
 }

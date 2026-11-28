@@ -7,7 +7,9 @@ import { parseUnits } from 'viem';
 import erc20Abi from '../abis/erc20.abi.js';
 import blockFallAbi from '../abis/BlockFallGame.abi.js';
 import {
+  APPROVAL_AMOUNTS,
   BLOCKFALL_GAME_ADDRESS,
+  GD_TOKEN_ID,
   GD_ADDRESS,
   PAYMENT_TOKENS,
   STABLE_TOKEN_IDS,
@@ -25,8 +27,7 @@ export const NOT_ENOUGH_FEE =
   'You need a little stablecoin (about $0.01) in your wallet to pay the network fee.';
 
 // One-time G$ allowance so most purchases need a single wallet confirmation.
-// 50,000 G$ ≈ $5.9 at 8,500 G$/USD.
-const GD_APPROVAL_AMOUNT = parseUnits('50000', 18);
+const GD_APPROVAL_AMOUNT = parseUnits(APPROVAL_AMOUNTS[GD_TOKEN_ID], 18);
 
 export function usePlayGame() {
   const { address } = useAccount();

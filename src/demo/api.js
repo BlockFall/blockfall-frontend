@@ -178,7 +178,7 @@ async function handle(path, method, args = {}) {
       return respond(200, quote);
     }
     case 'POST convert/submit': {
-      const actionId = String(body.tx_hash).replace('demo-deposit:', '');
+      const actionId = String(body.action_id);
       const quote = getDemoState().quotes[actionId];
       if (!quote) return respond(404, { error: 'Conversion request not found' });
       const payout = {

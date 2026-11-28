@@ -1,4 +1,4 @@
-import { MYSTERY_BOX_ITEM_TYPE, PAYMENT_TOKENS } from '../constants';
+import { APPROVAL_AMOUNTS, MYSTERY_BOX_ITEM_TYPE, PAYMENT_TOKENS } from '../constants';
 import { DEMO_ENERGY_BY_ITEM, DEMO_GD_PRICES, getDemoState, updateDemoState } from './store';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -59,7 +59,7 @@ export async function demoBuyItem(itemTypeId, { setTxStatus, setBalanceError, no
   }
   const gdPrice = Number(price / 10n ** 18n).toLocaleString('en-US');
   if (!s.gdApproved) {
-    await demoTx('Approve G$', ['Allow BlockFall to spend your G$', 'Spending limit: 50,000 G$'], () =>
+    await demoTx('Approve G$', ['Allow BlockFall to spend your G$', `Spending limit: ${Number(APPROVAL_AMOUNTS[4]).toLocaleString('en-US')} G$`], () =>
       setTxStatus('confirming')
     );
     updateDemoState(() => ({ gdApproved: true }));
@@ -89,19 +89,30 @@ export async function demoBuyItem(itemTypeId, { setTxStatus, setBalanceError, no
   return true;
 }
 
-/** Step 1 of a conversion: approve + deposit stablecoin. Returns a fake tx hash. */
-export async function demoDeposit(tokenId, initialQuote, freshQuote, setStep) {
+/** Step 1 of a conversion: approve once, then buy the conversion pack. */
+export async function demoDeposit(tokenId, freshQuote, setStep, packItemId) {
   const t = PAYMENT_TOKENS[tokenId];
-  const human = Number(BigInt(initialQuote.amount)) / 10 ** t.decimals;
-  setStep('approving');
-  await demoTx(`Approve ${t.symbol}`, [`Allow BlockFall to spend ${human} ${t.symbol}`]);
+  const first = await freshQuote();
+  const human = (Number(BigInt(first.amount)) / 10 ** t.decimals).toLocaleString('en-US', {
+    maximumFractionDigits: 6,
+  });
+  // G$ shares the energy-purchase approval flag.
+  const approvedAlready = tokenId === 4 ? getDemoState().gdApproved : getDemoState().approved?.[tokenId];
+  if (!approvedAlready) {
+    setStep('approving');
+    const limit = Number(APPROVAL_AMOUNTS[tokenId]).toLocaleString('en-US');
+    await demoTx(`Approve ${t.symbol}`, ['Allow BlockFall to spend your ' + t.symbol, `Spending limit: ${limit} ${t.symbol}`]);
+    updateDemoState((st) => (tokenId === 4 ? { gdApproved: true } : { approved: { ...st.approved, [tokenId]: true } }));
+  }
   setStep('depositing');
   const quote = await freshQuote();
-  await demoTx('Deposit', [`Send ${human} ${t.symbol} to BlockFall`], () => setStep('confirming_deposit'));
+  await demoTx('Buy conversion pack', [`Pack #${packItemId}`, `Pay ${human} ${t.symbol}`], () =>
+    setStep('confirming_deposit')
+  );
   updateDemoState((st) => ({
     balances: { ...st.balances, [tokenId]: st.balances[tokenId] - BigInt(quote.amount) },
   }));
-  return `demo-deposit:${quote.action_id}`;
+  return { hash: `0xdemo${Date.now().toString(16)}`, actionId: quote.action_id };
 }
 
 /** claim() for any payout (daily reward or conversion). */
